@@ -166,9 +166,9 @@ const LOOKS = {
 const LOOK_NAMES = { auto: 'Auto', music: 'Music', focus: 'Focus', relax: 'Relax', meditate: 'Meditate', sleep: 'Sleep' };
 const sceneSet = names => names.map(n => SCENES.findIndex(s => s.name === n)).filter(i => i >= 0);
 const LOOK_SCENES = {
-  focus: sceneSet(['Stillwater', 'Aurora', 'Oil Slick', 'Liquid Dream']),
-  relax: sceneSet(['Stillwater', 'Aurora', 'Ink', 'Oil Slick', 'Liquid Dream', 'Goop', 'Chladni', 'Cymatics']),
-  meditate: sceneSet(['Stillwater', 'Aurora']), sleep: sceneSet(['Stillwater', 'Aurora']),
+  focus: sceneSet(['Ink', 'Oil Slick', 'Liquid Dream', 'Cymatics']),
+  relax: sceneSet(['Ink', 'Oil Slick', 'Liquid Dream', 'Cymatics', 'Chladni', 'Singing Sand']),
+  meditate: sceneSet(['Ink', 'Oil Slick']), sleep: sceneSet(['Ink', 'Oil Slick']),
 };
 // 'auto' turns to Focus by itself when the music carries a steady mid-band modulation (the signature
 // of functional music, see modlock.js) or the host says the source is such an app, and back when it stops.

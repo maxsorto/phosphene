@@ -182,7 +182,7 @@ export class Renderer {
     if (next !== this.autoScale) { this.autoScale = next; this.lastAdapt = now; this.resize(); }
   }
 
-  // Album art becomes a texture (the Vinyl label, the Oracle's iris).
+  // Album art becomes a texture (for scenes flagged art; none is at the moment).
   setArt(img) {
     const gl = this.gl;
     gl.bindTexture(gl.TEXTURE_2D, this.artTex);

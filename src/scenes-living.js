@@ -72,8 +72,8 @@ vec3 swell(vec2 p, float n, float k, float ph){
     s += vec3(cos(x+ph), -sin(x+ph)*k*d); }
   return s/N;
 }
-vec3 dish(vec2 p, vec2 mn, float t){                      // a figure becomes so many sides and so fine a ripple
-  float n = 3.+mod(mn.x*2.+abs(mn.y),6.), k = 9.+4.6*length(mn);
+vec3 dish(vec2 p, vec2 mn, float t){                      // a figure (and the Symmetry setting) becomes so many sides and so fine a ripple
+  float n = 2.+floor(K*.25+.5)+mod(mn.x*2.+abs(mn.y),4.), k = 9.+4.6*length(mn);
   return swell(p,n,k,0.)*cos(t) + swell(p*rot(PI/n*.5),n,k*.62,0.)*sin(t)*.7;
 }
 vec3 scene(vec2 p){

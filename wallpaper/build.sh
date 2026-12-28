@@ -37,7 +37,7 @@ else
   compile "$(uname -m)" "$APP/Contents/MacOS/PhospheneWallpaper"
 fi
 cp Info.plist "$APP/Contents/Info.plist"
-cp -R ../index.html ../favicon.svg ../apple-touch-icon.png ../src "$APP/Contents/Resources/web/"
+cp -R ../index.html ../history.html ../favicon.svg ../apple-touch-icon.png ../src "$APP/Contents/Resources/web/"
 # the framework, symlinks kept. The app is not sandboxed, so Sparkle's XPC services are not needed (its docs say so).
 ditto "$SPARKLE/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
 FW="$APP/Contents/Frameworks/Sparkle.framework"

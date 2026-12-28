@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="robots" content="noindex">
+<title>Songs played · Phosphene</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/src/styles.css?v=5">
+</head>
+<!-- The play history on a page of its own: the Mac app shows it in a window, and it works on the website too. -->
+<body class="hist-page">
+<main id="historyBody" class="hist"></main>
+<script type="module">
+  import { History, historyView } from '/src/history.js';
+  const history = new History(), view = historyView(document.getElementById('historyBody'), history);
+  history.onChange = view.draw; view.draw();
+  addEventListener('focus', view.draw);
+</script>
+</body>
+</html>

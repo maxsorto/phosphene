@@ -37,6 +37,7 @@ async function save() {
   report();
 }
 const ready = open();
+let ticking = 0;
 
 onmessage = async e => {
   const d = e.data;
@@ -45,6 +46,7 @@ onmessage = async e => {
     catch (err) { postMessage({ id: d.id, error: String(err.message || err) }); }
     return;
   }
+  if (d.type === 'ticks') { clearInterval(ticking); ticking = d.on ? setInterval(() => postMessage({ type: 'tick' }), 50) : 0; return; }
   await ready;
   if (d.type === 'feed') {                                   // the audio as it plays, about a second at a time
     postMessage({ type: 'heard', ...ears.feed(d.samples, d.rate, d.at, d.fresh) });

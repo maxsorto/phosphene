@@ -47,13 +47,13 @@ const base = s => norm(String(s || '').replace(/\s*[([][^)\]]*[)\]]/g, ' ').repl
 const plain = m => norm(m.title) === base(m.title);
 // The same song: the same recording, or another release of it (the service keeps several of many songs
 // and answers with any of them for the same audio).
-const sameSong = (a, b) => !!a && !!b && (String(a.key) === String(b.key) || (!!base(a.title) && base(a.title) === base(b.title) && norm(a.artist) === norm(b.artist)));
+export const sameSong = (a, b) => !!a && !!b && (String(a.key) === String(b.key) || (!!base(a.title) && base(a.title) === base(b.title) && norm(a.artist) === norm(b.artist)));
 // What the library remembers of a song besides its sound.
-const describe = m => ({ title: m.title, artist: m.artist, album: m.album, year: m.year, genre: m.genre, art: m.art, bg: m.bg, url: m.url, isrc: m.isrc, apple: m.apple, duration: m.duration });
+export const describe = m => ({ title: m.title, artist: m.artist, album: m.album, year: m.year, genre: m.genre, art: m.art, bg: m.bg, url: m.url, isrc: m.isrc, apple: m.apple, duration: m.duration });
 
 export class SongID {
-  constructor(audio, { onMatch = () => {}, onState = () => {}, onError = () => {}, onLibrary = () => {}, endpoint = '/api/recognize' } = {}) {
-    this.audio = audio; this.onMatch = onMatch; this.onState = onState; this.onError = onError; this.onLibrary = onLibrary; this.endpoint = endpoint;
+  constructor(audio, { onMatch = () => {}, onState = () => {}, onError = () => {}, onLibrary = () => {}, onTick = () => {}, endpoint = '/api/recognize' } = {}) {
+    this.audio = audio; this.onMatch = onMatch; this.onState = onState; this.onError = onError; this.onLibrary = onLibrary; this.onTick = onTick; this.endpoint = endpoint;
     this.enabled = false; this.busy = false; this.match = null; this.gen = 0;
     this.debug = /[?&]debug/.test(location.search);
     this.useLibrary = !/[?&]library=0/.test(location.search);
@@ -64,6 +64,7 @@ export class SongID {
     this.worker.onmessage = e => {
       const d = e.data;
       if (d.id) { const p = this.pending.get(d.id); if (p) { this.pending.delete(d.id); p(d); } }
+      else if (d.type === 'tick') this.onTick();
       else if (d.type === 'heard') this.onHeard(d);
       else if (d.type === 'library') { this.library = { songs: d.songs, landmarks: d.landmarks, bytes: d.bytes, persist: d.persist }; this.onLibrary(this.library); }
       else if (d.type === 'list' && this.listed) { this.listed(d.songs); this.listed = null; }
@@ -285,9 +286,10 @@ export class SongID {
     const cur = this.match, meta = h.meta || {}, exp = this.expected(h.at);
     // what was being filed under the other name is not kept if that name was unsure, is another release of this
     // song, or was this same piece of music all along (the song is where the clock says the other one would be)
-    if (cur && (!this.confirmed || sameSong(cur, meta) || (exp !== null && !this.gapAt && Math.abs(h.pos - exp) < 2))) this.post({ type: 'wrong' });
+    const wrong = !!cur && (!this.confirmed || sameSong(cur, meta) || (exp !== null && !this.gapAt && Math.abs(h.pos - exp) < 2));
+    if (wrong) this.post({ type: 'wrong' });
     this.gen++; this.counts.library++;
-    const m = { ...meta, key: h.key, offset: null, at: h.at, pos: h.pos + (meta.shift || 0), alt: [], lib: true };
+    const m = { ...meta, key: h.key, offset: null, at: h.at, pos: h.pos + (meta.shift || 0), alt: [], lib: true, instead: wrong ? cur.key : null };
     this.match = m; this.confirmed = true; this.anchor = { pos: h.pos, at: h.at }; this.okT = now; this.covered = 1;
     this.stage = STAGES.length; this.failures = 0; this.noAnswer = 0; this.clues = []; this.gapAt = 0; this.gapWait = 0; this.suspectAt = 0;
     this.spacing = QUIET_SPACING; this.lostDoubt = false; this.matchT = now; this.rival = null;
@@ -407,6 +409,7 @@ export class SongID {
         return;
       }
       this.rival = null;
+      if (same) m.instead = cur.key;                         // the history corrects the name it wrote down
       this.match = m; this.confirmed = took >= 7.5; this.confirmAt = t + CONFIRM_AFTER;
       this.anchor = Number.isFinite(m.pos) ? { pos: same ? best : m.pos, at: heardAt } : null;
       this.spacing = QUIET_SPACING; this.lastHint = -1e9; this.okT = -1e9; this.covered = 0; this.lostDoubt = false; this.matchT = t;
@@ -455,6 +458,8 @@ export class SongID {
     });
   }
 
+  // While the page is not drawing there are no frames to run on: the worker keeps time instead (its timers are not slowed down).
+  ticks(on) { this.post({ type: 'ticks', on }); }
   // The songs remembered, newest first: [{ key, title, artist, plays, last, seconds }].
   list() { return new Promise(res => { this.listed = res; this.post({ type: 'list' }); }); }
   // Forget every remembered song.

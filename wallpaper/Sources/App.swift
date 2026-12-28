@@ -1,6 +1,6 @@
 // Phosphene Wallpaper: a menu bar app that turns the desktop into the
 // visualizer while music plays and hands it back to your own wallpaper when
-// it stops. It lives in the menu bar (no Dock icon, no windows of its own).
+// it stops. It lives in the menu bar (no Dock icon; its one window lists the songs that played).
 
 import AppKit
 import WebKit
@@ -34,6 +34,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var paletteMode: Int { testPaletteMode ?? defaults.integer(forKey: "palette") }
     private var menuShot: String?, menuShotAfter = 10.0   // self-test: open the menu and save pictures of the app's own windows into this folder
     private var testSceneName = "", librarySongs = 0
+    private var played: [PlayedSong] = [], playedCount = 0      // the latest songs, newest first, as the leading engine reports them
+    private var historyWindow: HistoryWindow!
+    private var testHistoryAfter = -1.0                  // self-test: open the list of songs after this long
     private var testScene: Int?                          // self-test: start on this scene instead of a random one
     private var testSkips = 0                            // self-test: press the skip button this many times
     // Screen saver: after this long without input the picture takes over every screen until the next key or move.
@@ -59,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // Self-test hooks: --status-file <path>, --grab <path> [--grab-after <s>], --test-wake,
     // --test-audio <file> [--test-seconds <s>] (feeds a file through the audio path in place of the tap)
     private var statusFile: String?, grabFile: String?, grabAfter = 8.0, testWake = false
-    private var testAudio: [Float] = [], testAt = 0, testEnd = 0, testRate = 48000.0, ignoreCover = false
+    private var testAudio: [Float] = [], testAt = 0, testEnd = 0, testRate = 48000.0, ignoreCover = false, alwaysCover = false
 
     // MARK: Preferences
 
@@ -86,6 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             else if a == "--grab-after", !args.isEmpty { grabAfter = Double(args.removeFirst()) ?? 8 }
             else if a == "--test-wake" { testWake = true }
             else if a == "--test-ignore-cover" { ignoreCover = true }
+            else if a == "--test-cover" { alwaysCover = true }        // as if a full-screen app hid every desktop
             else if a == "--test-skips", !args.isEmpty { testSkips = Int(args.removeFirst()) ?? 0 }
             else if a == "--test-palette-mode", !args.isEmpty { testPaletteMode = Int(args.removeFirst()) }
             else if a == "--menu-shot", !args.isEmpty { menuShot = args.removeFirst() }
@@ -93,6 +97,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             else if a == "--test-saver", !args.isEmpty { testSaverAfter = Double(args.removeFirst()) ?? 5 }
             else if a == "--test-saver-for", !args.isEmpty { testSaverFor = Double(args.removeFirst()) ?? 8 }
             else if a == "--test-look", !args.isEmpty { testLook = args.removeFirst() }
+            else if a == "--test-store", !args.isEmpty { if let id = UUID(uuidString: args.removeFirst()) { WallpaperView.testStore = WKWebsiteDataStore(forIdentifier: id) } }
+            else if a == "--test-history", !args.isEmpty { testHistoryAfter = Double(args.removeFirst()) ?? 5 }
             else if a == "--test-readout" { testReadout = true }
             else if a == "--test-scene", !args.isEmpty { testSceneName = args.removeFirst(); testScene = Int(testSceneName) }
             else if a == "--test-palette-every", !args.isEmpty { testPaletteEvery = Double(args.removeFirst()) ?? 0 }
@@ -105,6 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let web = Bundle.main.resourceURL!.appendingPathComponent("web")
         scheme = EngineScheme(root: web)
+        historyWindow = HistoryWindow(scheme: scheme)
 
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let icon = NSImage(systemSymbolName: "waveform", accessibilityDescription: "Phosphene Wallpaper")
@@ -131,6 +138,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if testSaverFor > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + testSaverAfter + testSaverFor) { [weak self] in self?.testSaverFor = 0; self?.exitSaver() } }
         }
         if testSkips > 0 { every(2) { [weak self] in guard let self, self.mode == .awake, self.testSkips > 0, !self.sceneNames.isEmpty else { return }; self.testSkips -= 1; self.step(1); self.stepPalette(1) } }
+        if testHistoryAfter >= 0 { DispatchQueue.main.asyncAfter(deadline: .now() + testHistoryAfter) { [weak self] in self?.showHistory() } }
+        if testHistoryAfter >= 0, let path = statusFile {
+            every(2) { [weak self] in
+                self?.historyWindow.js("JSON.stringify({ seen: document.visibilityState, rows: document.querySelectorAll('.hist-song').length, covers: [...document.querySelectorAll('.hist-art')].map(a => a.firstChild ? a.firstChild.complete + ' ' + a.firstChild.naturalWidth : 'none') })") { v in
+                    if let s = v as? String { try? s.write(toFile: path + ".history", atomically: true, encoding: .utf8) }
+                }
+            }
+        }
         if menuShot != nil { DispatchQueue.main.asyncAfter(deadline: .now() + menuShotAfter) { [weak self] in self?.shootMenu() } }
         if statusFile != nil { every(1) { [weak self] in self?.writeStatus() } }
         if grabFile != nil { DispatchQueue.main.asyncAfter(deadline: .now() + grabAfter) { [weak self] in self?.grab() } }
@@ -182,6 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Is this display's desktop hidden behind one window (a full-screen app, in practice)? Window
     /// occlusion is not reported reliably for desktop-level windows, so look at the window list.
     private func covered(_ view: WallpaperView) -> Bool {
+        if alwaysCover { return true }
         guard !ignoreCover, let id = UInt32(view.displayID),
               let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return false }
         let display = CGDisplayBounds(id), area = display.width * display.height
@@ -223,6 +239,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if !defaults.bool(forKey: "auto"), lookNowName == "music" { keepScene(i) }   // a calm look's own scene is not the one you chose
         case "library":
             if primary { librarySongs = msg["songs"] as? Int ?? 0 }
+        case "history":
+            guard primary else { return }
+            played = (msg["songs"] as? [[String: Any]] ?? []).compactMap(PlayedSong.init); playedCount = msg["count"] as? Int ?? played.count
         case "palette":
             guard primary, view.ready, let i = msg["index"] as? Int else { return }
             paletteNow = i
@@ -268,6 +287,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !d.bool(forKey: "auto") { js += "phospheneHost.setScene(\(testScene ?? d.integer(forKey: "scene")));" } else if !primary { js += "phospheneHost.setScene(\(scene));" }
         if testPaletteEvery > 0 { js += "phospheneHost.set('paletteEvery', \(testPaletteEvery));" }
         js += "phospheneHost.setPalette(\(paletteMode));"
+        if primary { js += "phospheneHost.tellHistory();" }
         view.js(js)
     }
 
@@ -363,7 +383,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for i in 0..<samples.count { pcm[i] = Int16(max(-32768, min(32767, samples[i] * 32767))) }
         let b64 = pcm.withUnsafeBufferPointer { Data(buffer: $0) }.base64EncodedString()
         let call = "phospheneHost.pcm('\(b64)', \(Int(testAudio.isEmpty ? tap.sampleRate : testRate)))"
-        for v in views where v.ready && v.visible && !screensAsleep { v.js(call) }
+        // a display nobody can see draws nothing. If none can be seen, the leader still listens, so no song goes unnamed
+        let seen = views.filter { $0.ready && $0.visible && !screensAsleep }
+        if !seen.isEmpty { seen.forEach { $0.js(call) } }
+        else if mode == .awake, defaults.bool(forKey: "songId") { leader?.js(call) }
     }
 
     /// The chosen scene is kept by name, because an update may change the running order.
@@ -606,6 +629,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(displays, "Main display only", #selector(pickDisplays(_:)), on: !d.bool(forKey: "allDisplays"), represented: false)
         add(menu, "Show the skip button in the menu bar", #selector(toggle(_:)), on: d.bool(forKey: "skipButton"), key: "skipButton")
         add(menu, "Start on a random scene and palette", #selector(toggle(_:)), on: d.bool(forKey: "randomStart"), key: "randomStart")
+        let recent = submenu(menu, "Songs played")
+        if played.isEmpty { add(recent, d.bool(forKey: "songId") ? "Nothing yet" : "Turn on Song ID to keep a list", enabled: false) }
+        for song in played {
+            let one = submenu(recent, song.menuTitle)
+            let when = DateFormatter(); when.dateStyle = .medium; when.timeStyle = .short; when.doesRelativeDateFormatting = true
+            add(one, when.string(from: song.at), enabled: false)
+            one.addItem(.separator())
+            for l in song.links { add(one, "Open in \(l.name)", #selector(openSong(_:)), represented: l.url) }
+            one.addItem(.separator())
+            add(one, "Copy", #selector(copySong(_:)), represented: song.name)
+        }
+        recent.addItem(.separator())
+        add(recent, playedCount > played.count ? "All \(playedCount) songs\u{2026}" : "Show the list\u{2026}", #selector(showHistory), enabled: playedCount > 0)
         let songs = submenu(menu, "Songs")
         add(songs, "Name the song (Song ID)", #selector(toggle(_:)), on: d.bool(forKey: "songId"), key: "songId")
         add(songs, "Name this song now", #selector(identifyNow), enabled: d.bool(forKey: "songId") && mode == .awake)
@@ -757,6 +793,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if i >= 0 { paletteNow = i; announce(paletteTitle(i)) }
     }
     @objc private func shiftColours() { leader?.js("phospheneHost.shift()") }
+    @objc private func openSong(_ item: NSMenuItem) { if let url = item.representedObject as? URL { NSWorkspace.shared.open(url) } }
+    @objc private func copySong(_ item: NSMenuItem) {
+        guard let name = item.representedObject as? String else { return }
+        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(name, forType: .string)
+    }
+    @objc private func showHistory() { historyWindow.show() }
     @objc private func identifyNow() { leader?.js("phospheneHost.identify()") }
     @objc private func forgetLibrary() {
         let ask = NSAlert()
@@ -847,7 +889,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let layer = w[kCGWindowLayer as String] as? Int ?? 0, num = w[kCGWindowNumber as String] as? UInt32 ?? 0
             let b = w[kCGWindowBounds as String] as? [String: Any] ?? [:]
             report.append("window \(num) layer \(layer) bounds \(b["X"] ?? 0),\(b["Y"] ?? 0) \(b["Width"] ?? 0)x\(b["Height"] ?? 0)")
-            if layer > 0 { save(capture(.null, 8, num, 1 | 8)?.takeRetainedValue(), "window-\(layer)-\(num).png") }   // this window alone, at full resolution
+            if layer >= 0 { save(capture(.null, 8, num, 1 | 8)?.takeRetainedValue(), "window-\(layer)-\(num).png") }   // this window alone, at full resolution
         }
         // everything this app may see on the main display: its own windows over a blank desktop, with the system menu bar
         if let main = NSScreen.screens.first, let id = (main.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value {

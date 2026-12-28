@@ -3,6 +3,7 @@ import { Renderer } from './renderer.js';
 import { AudioEngine } from './audio.js';
 import { Figures } from './figures.js';
 import { SongID } from './songid.js';
+import { History, historyView, links } from './history.js';
 import { paletteFromImage, loadArt, DEFAULT_PALETTE, PALETTES, clonePalette } from './palette.js';
 import { readSong, readLine, moodOf, familyPalette } from './wordcolor.js';
 import { LyricSync, LyricLayer } from './lyrics.js';
@@ -288,7 +289,8 @@ SCENES.forEach((s, i) => {
   b.innerHTML = `<i>${num(i)}</i><span>${s.name}</span>`; b.title = s.blurb; b.onclick = () => { setScene(i); };
   $('sceneList').appendChild(b);
 });
-function toggleScenes(on) { $('scenes').classList.toggle('open', on); if ($('scenes').classList.contains('open')) closeSettings(); }
+function toggleScenes(on) { $('scenes').classList.toggle('open', on); if ($('scenes').classList.contains('open')) { closeSettings(); toggleHistory(false); } }
+function toggleHistory(on) { $('history').classList.toggle('open', on); if ($('history').classList.contains('open')) { closeSettings(); toggleScenes(false); historyPanel.draw(); } }
 function setScene(i, { quiet = false } = {}) {
   u.scene = (i + SCENES.length) % SCENES.length;
   while (!renderer.can(u.scene)) u.scene = (u.scene + 1) % SCENES.length;    // a simulation this device cannot run
@@ -435,6 +437,7 @@ const songId = new SongID(audio, {
   onError: msg => { if (last - errorToastT > 300) { errorToastT = last; toast('Song ID', String(msg).slice(0, 80)); } },
   onState: s => { $('idBtn').classList.toggle('busy', s === 'identifying'); },
   onLibrary: lib => showLibrary(lib),
+  onTick: () => { if (document.hidden && !wallpaper) hearOnly(); },
   onMatch: async (m, changed) => {
     if (!m) { clearSongDisplay(); return; }
     const fresh = changed || !song || song.key !== m.key;
@@ -455,10 +458,32 @@ const songId = new SongID(audio, {
   },
 });
 songId.enabled = store.get('songid', true);
+
+// ---------- Songs played ----------
+const history = new History(), historyPanel = $('historyBody') ? historyView($('historyBody'), history) : null;
+history.onChange = () => { if ($('history').classList.contains('open')) historyPanel.draw(); tellHistory(); };
+function tellHistory() { if (wallpaper && !follower) post({ type: 'history', count: history.list().length, songs: history.list().slice(0, 12).map(p => ({ title: p.title, artist: p.artist || '', at: p.at, links: links(p) })) }); }
+// Once the name is certain, the song is written down.
+function remember() { if (song && !follower && songId.enabled && songId.state === 'known' && songId.confirmed) history.playing(song); }
+addEventListener('pagehide', () => history.save());
+// The page cannot be seen (another tab is in front, or a full-screen app covers the desktop): nothing is drawn,
+// but the songs that play are still named and written down.
+let heardOnlyAt = 0;
+function hearOnly() {
+  if (!songId.active || follower) return;
+  const now = performance.now() / 1000, dt = now - heardOnlyAt;
+  if (dt < 0.045) return;
+  heardOnlyAt = now;
+  audio.update(now, Math.min(0.1, dt));
+  const want = wantedLook(now, Math.min(0.1, dt)); if (want !== lookNow) setLook(want, now);
+  if (lookNow === 'music') { songId.update(now); remember(); }
+}
+if (!wallpaper) document.addEventListener('visibilitychange', () => { songId.ticks(document.hidden); if (document.hidden) history.save(); });
+
 // a jump in a file you are playing is a skip nobody has to guess at: the name waits while the new place is found
 audio.el.addEventListener('seeked', () => { if (audio.source === 'file' && audio.el.currentTime > 0.5) songId.clue('gap', performance.now() / 1000); });
 if (songId.debug) window.phosphene = {                               // ?debug exposes the internals
-  audio, songId, renderer, u, base, palette, setScene: i => setScene(i, { quiet: true }), scenes: SCENES, lyricSync, lyricLayer, words,
+  audio, songId, history, hearOnly, renderer, u, base, palette, setScene: i => setScene(i, { quiet: true }), scenes: SCENES, lyricSync, lyricLayer, words,
   // GPU milliseconds per frame for every scene (or one), at the current resolution
   bench: (only) => { const q = renderer.quality; renderer.setQuality('high'); const out = {};
     SCENES.forEach((s, i) => { if (only === undefined || only === i) out[num(i) + ' ' + s.name] = +renderer.bench(i, audio, u).toFixed(2); });
@@ -550,6 +575,8 @@ const settings = $('settings');
 function closeSettings() { settings.classList.remove('open'); }
 $('sceneBtn').onclick = e => { e.stopPropagation(); toggleScenes(); };
 $('scenesClose').onclick = () => toggleScenes(false);
+$('historyBtn').onclick = e => { e.stopPropagation(); toggleHistory(); };
+$('historyClose').onclick = () => toggleHistory(false);
 // The same choices as the Mac app's menu
 const flick = (id, on, set) => { const el = $(id); const show = v => { el.classList.toggle('on', v); el.setAttribute('aria-checked', v); }; show(on); el.onclick = () => { on = !on; show(on); set(on); }; };
 flick('cardSwitch', cardOn, v => { cardOn = v; store.set('card', v); body.classList.toggle('no-card', !v); });
@@ -563,7 +590,7 @@ PALETTES.forEach((p, i) => { const b = document.createElement('button'); b.datas
 document.querySelectorAll('#paletteMode button, #swatches button').forEach(b => { b.onclick = () => setPaletteMode(+b.dataset.p, true); });
 function syncPalette() { document.querySelectorAll('#paletteMode button, #swatches button').forEach(b => b.classList.toggle('on', +b.dataset.p === paletteMode)); }
 if (!wallpaper && !params.has('palette')) { const m = store.get('palettemode', -1); setPaletteMode(m >= -2 && m < PALETTES.length ? m : -1); } else syncPalette();
-$('settingsBtn').onclick = e => { e.stopPropagation(); settings.classList.toggle('open'); toggleScenes(false); };
+$('settingsBtn').onclick = e => { e.stopPropagation(); settings.classList.toggle('open'); toggleScenes(false); toggleHistory(false); };
 $('settingsClose').onclick = closeSettings;
 $('showKeys').onclick = () => { closeSettings(); $('keys').classList.add('open'); };
 $('keysClose').onclick = () => $('keys').classList.remove('open');
@@ -586,7 +613,7 @@ dock.addEventListener('pointerenter', () => { overDock = true; });
 dock.addEventListener('pointerleave', () => { overDock = false; poke(); });
 function showUI() { body.classList.remove('idle'); if (!hiddenByUser) dock.classList.remove('hidden'); }
 function hideUI() {
-  if (overDock || settings.classList.contains('open') || $('scenes').classList.contains('open') || body.classList.contains('welcome')) return;
+  if (overDock || settings.classList.contains('open') || $('scenes').classList.contains('open') || $('history').classList.contains('open') || body.classList.contains('welcome')) return;
   dock.classList.add('hidden'); body.classList.add('idle');
 }
 function poke() { showUI(); clearTimeout(idleTimer); idleTimer = setTimeout(hideUI, 3200); }
@@ -601,7 +628,7 @@ cv.addEventListener('pointerup', e => {
   const dx = e.clientX - down.x, dy = e.clientY - down.y; down = null;
   if (body.classList.contains('welcome')) return;
   if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) { setScene(u.scene + (dx < 0 ? 1 : -1)); return; }
-  if (settings.classList.contains('open') || $('scenes').classList.contains('open')) { closeSettings(); toggleScenes(false); return; }
+  if (settings.classList.contains('open') || $('scenes').classList.contains('open') || $('history').classList.contains('open')) { closeSettings(); toggleScenes(false); toggleHistory(false); return; }
   if (e.pointerType === 'mouse') return;
   const now = performance.now();
   if (now - lastTap < 300) { toggleFullscreen(); lastTap = 0; return; }
@@ -613,8 +640,9 @@ cv.addEventListener('dblclick', toggleFullscreen);
 // ---------- Keyboard ----------
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  const k = e.key.toLowerCase();
-  if (k === 'escape') { closeSettings(); toggleScenes(false); $('keys').classList.remove('open'); return; }
+  const k = e.key.toLowerCase(), at = e.target;
+  if (k !== 'escape' && at instanceof Element && (at.matches('input[type=search]') || (at.closest('#history') && (k === ' ' || k === 'enter')))) return;   // typing, or opening a song with the keyboard
+  if (k === 'escape') { closeSettings(); toggleScenes(false); toggleHistory(false); $('keys').classList.remove('open'); return; }
   if (body.classList.contains('welcome') && k !== '?') return;
   const place = k !== '?' && /^(Digit\d|Minus|Equal)$/.test(e.code) ? ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'Minus', 'Equal'].indexOf(e.code.replace('Digit', '')) : -1;   // by where the key is, so every layout works
   const sk = e.shiftKey ? -1 : place, sk2 = e.shiftKey ? place : -1;
@@ -628,6 +656,7 @@ addEventListener('keydown', e => {
   else if (k === 'c') shiftColors();
   else if (k === 'p') stepPalette(1);
   else if (k === 's') toggleScenes();
+  else if (k === 'r') toggleHistory();
   else if (k === 'g') { gooSetting = gooSetting > 0.66 ? 0 : gooSetting > 0.33 ? 1 : 0.5; $('goo').value = gooSetting; store.set('goo', gooSetting); toast('Goo ' + ['off', 'medium', 'max'][gooSetting * 2 | 0]); }
   else if (k === 'i') identifyNow();
   else if (k === 'l') setLyrics(!lyricsOn, true);
@@ -638,7 +667,7 @@ addEventListener('keydown', e => {
     $('sens').value = audio.sensitivity; toast('Sensitivity ' + audio.sensitivity.toFixed(2));
   }
   else if (k === 'f') toggleFullscreen();
-  else if (k === 'h') { hiddenByUser = !hiddenByUser; if (hiddenByUser) { dock.classList.add('hidden'); closeSettings(); } else poke(); }
+  else if (k === 'h') { hiddenByUser = !hiddenByUser; if (hiddenByUser) { dock.classList.add('hidden'); closeSettings(); toggleHistory(false); } else poke(); }
   else if (k === '?') $('keys').classList.toggle('open');
   if (!hiddenByUser) poke();
 });
@@ -741,7 +770,7 @@ function frame(now) {
   figures.uniforms(u);
   renderer.render(audio, u);
   meterRead(now);
-  if (lookNow === 'music') songId.update(now);                // a calm look names nothing and looks nothing up
+  if (lookNow === 'music') { songId.update(now); remember(); }   // a calm look names nothing and looks nothing up
   npRender(now);
   if (now - readoutT > 0.25) {                                // the pulse readout, four times a second
     readoutT = now;
@@ -817,7 +846,7 @@ if (wallpaper) {
     follower: v => {
       if (!!v === follower) return;
       follower = !!v;
-      if (follower) { cTarget = null; clearSongDisplay(); }
+      if (follower) { history.save(); cTarget = null; clearSongDisplay(); }
       else { if (followArt) renderer.setArt(null); lead = null; followArt = null; }   // this screen leads now: its own Song ID takes over
     },           // keep drawing through silence instead of handing back to the wallpaper
   };
@@ -828,7 +857,9 @@ if (wallpaper) {
       if (rate !== audio.tapRate || audio.source !== 'native') audio.useNative(rate);
       const bin = atob(b64), n = bin.length >> 1, out = new Float32Array(n);
       for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v & 0x8000) v -= 0x10000; out[i] = v / 32768; }
+      const gap = performance.now() / 1000 - audio.lastPush;
       audio.pushPCM(out);
+      if (paused) { if (gap > 3 && audio.lastPush && songId.match) songId.reset(); hearOnly(); }   // covered: only listen. After a silence, whatever played is over
     },
     set(key, value) { if (setting[key]) setting[key](value); },
     setScene: i => setScene(i, { quiet: true }),
@@ -845,6 +876,7 @@ if (wallpaper) {
     // name this song now: the card shows for the answer even when it is switched off
     identify() { body.classList.add('np-on'); identifyNow(); setTimeout(() => body.classList.toggle('np-on', cardOn), 30000); },
     forgetLibrary: () => forgetLibrary(),
+    tellHistory: () => tellHistory(),
     // another display's engine leads: take its scene, symmetry, palette, hue, clock and album art
     follow(s) {
       if (!follower || !s) return;
@@ -895,7 +927,7 @@ if (wallpaper) {
       rms: +(audio.rms || 0).toFixed(4), bpm: Math.round(F().bpm), note: audio.tones.m.name, songState: songId.state,
       song: song ? song.title + ' / ' + song.artist : null, fps: Math.round(fpsNow), size: [renderer.W, renderer.H],
       songLib: { ...songId.library, ...songId.counts, byEar: !!(song && song.lib), followed: songId.followed(performance.now() / 1000) },
-      canvas: [renderer.CW, renderer.CH], backdrop: hasBackdrop, err: renderer.lastError || null,
+      played: history.list().slice(0, 5).map(p => ({ title: p.title, artist: p.artist, heard: p.heard })), canvas: [renderer.CW, renderer.CH], backdrop: hasBackdrop, err: renderer.lastError || null,
       label: $('wpLabel') ? $('wpLabel').textContent : null,
       follower, pinned, rotating, saver: saverOn, demoing: !!audio.demoing, BT: +u.BT.toFixed(2), K: u.K, hue: +base.C.toFixed(3), clock: +vt.toFixed(2), to: palette.to.a.concat(palette.to.d).map(v => +v.toFixed(3)),
       cur: palette.cur.a.concat(palette.cur.d).map(v => +v.toFixed(3)), art: follower ? followArt : artUrl,

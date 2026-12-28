@@ -34,7 +34,8 @@ The best way to live with Phosphene: a small menu bar app that turns your Mac's 
 - **A fresh look each time.** When music starts it opens on a random scene and palette (a menu switch turns this off), and the song card sits bottom right, clear of the Dock.
 - **A screen saver too.** After a few idle minutes (you pick how many, or start it from the menu) the picture rises over everything on every display, at full strength over black, and steps through the scenes on its own. With music playing it is the visualizer, lyrics and all; in silence it moves to a silent groove of its own. Any key, click or pointer move sends it back under the icons. While it runs it keeps the Mac awake, and it stays out of the way when another app is holding the screen on behind a full-screen window (a film, a call).
 - **Calm looks for music you work to.** Focus, Relax, Meditate and Sleep (the Look menu) turn the visualizer into something you can leave on while you work or rest: the drums stop reaching the picture, everything slows, the edges of vision go still, scenes change rarely and by fading, and no song is looked up. Left on Auto it turns to Focus by itself when it hears focus music, and back when ordinary music returns. See [Looks and the pulse](#looks-and-the-pulse).
-- **It stays out of the way.** It pauses when the desktop is covered by a full-screen app, when the displays sleep and when the screen is locked, and drops to 20 frames a second in silence if you ask it to stay on.
+- **A list of what played.** "Songs played" in the menu has the latest songs, each with links to find it on Spotify, Apple Music and YouTube, and a window with all of them. See [Songs played](#songs-played).
+- **It stays out of the way.** It stops drawing when the desktop is covered by a full-screen app, when the displays sleep and when the screen is locked (with Song ID on it still listens, so the songs that play are written down), and drops to 20 frames a second in silence if you ask it to stay on.
 
 **[Download Phosphene for Mac](https://github.com/maxsorto/phosphene/releases/latest/download/Phosphene-Wallpaper.zip)** (free; macOS 14.2 or later; Apple silicon or Intel). Unzip it and drag **Phosphene Wallpaper** to Applications. It is not from the App Store and not notarized, so the first time you open it macOS refuses: open System Settings › Privacy & Security, scroll to the message about Phosphene Wallpaper and click **Open Anyway**. It lives in the menu bar, not the Dock.
 
@@ -67,7 +68,7 @@ To test it without touching the audio permission, `Phosphene Wallpaper.app/Conte
 
 How it works: a borderless, click-through window at desktop level (above the wallpaper, below the icons) on each display holds a transparent `WKWebView`, which loads the engine from the app bundle with `?wallpaper`. WebKit draws WebGL through Metal, so the shaders run on the same GPU path a hand-written Metal port would use. Audio comes from a Core Audio process tap, is mixed to mono in Swift and pushed to the page sixty times a second, where `src/spectrum.js` (a JavaScript FFT that matches the Web Audio analyser) feeds the same ears as the website. Swift decides when music is playing (most of a second of sound to wake, four seconds of silence to sleep, so a notification ping does not count) and tells the engine to melt in or out; the engine's display pass does the dissolve and writes a transparent canvas where the desktop should show. Song ID and album art are relayed through the website's functions; lyrics are looked up by the app itself.
 
-**Same as the website.** Both run the same engine and carry the same choices: every scene, palette and look, every slider, quality, symmetry, frame rate, starting at random, the song card, lyrics, naming a song on demand and the song library. What differs is only what the place allows: the Mac app hears any app without sharing a tab, covers every display and doubles as a screen saver; the website takes a microphone or a file.
+**Same as the website.** Both run the same engine and carry the same choices: every scene, palette and look, every slider, quality, symmetry, frame rate, starting at random, the song card, lyrics, naming a song on demand, the song library and the list of songs played. What differs is only what the place allows: the Mac app hears any app without sharing a tab, covers every display and doubles as a screen saver; the website takes a microphone or a file.
 
 ## Looks and the pulse
 
@@ -95,7 +96,7 @@ On the website the looks are in Settings, or press `M`.
 
 ## The website
 
-No install, no account, no build step. The visuals and all the analysis run on your device. Song ID sends only a sound fingerprint (a few hundred spectral peaks, never audio), and you can turn it off. The songs it learns to recognise by ear stay on your device.
+No install, no account, no build step. The visuals and all the analysis run on your device. Song ID sends only a sound fingerprint (a few hundred spectral peaks, never audio), and you can turn it off. The songs it learns to recognise by ear, and the list of songs that played, stay on your device.
 
 <table>
   <tr>
@@ -190,6 +191,15 @@ Every song that gets named is remembered by its sound, on your device, so the ne
 - **Two songs, one intro.** When two library songs explain the same audio equally well, neither is named by ear until they part.
 - **Forgetting.** "Song library" in Settings says how many songs are known and has a Forget button. `?library=0` turns the library off for a visit. In a private window it works but lasts only for the visit.
 
+### Songs played
+
+Every song Song ID is sure of goes on a list, newest first, so a song you liked an hour ago is not lost. Open it with the clock button or `R` on the website, or from "Songs played" in the Mac app's menu.
+
+- **What it shows.** The cover, title, artist and time, grouped by day. Open a song for its album, year and genre, and links to find it on Spotify, Apple Music, YouTube and Shazam. Search it, copy it as text, remove a song or clear it all.
+- **What counts as a play.** Only a name that has had its second opinion (or that the song library knows). A pause, a seek or the same song again within ten minutes is one play, and a first name that turns out wrong is replaced, not kept beside the right one.
+- **When you are not looking.** Songs are still named and written down while another tab is in front, or while a full-screen app covers the Mac's desktop. Nothing is drawn then.
+- **Where it is kept.** In this browser, or in the Mac app, and nowhere else. The last 1,000 plays are kept. It is separate from the song library, so clearing one leaves the other. The website and the Mac app each keep their own list.
+
 Measured on eight real songs (`tools/library-bench.mjs`, which plays them a second at a time, the way the app hears them, and works on any songs you give it): after one play each, 42 of 42 repeat plays from random places were named, none wrongly, in a median of 2 seconds, with the position a median 0.09 s off; through a simulated small speaker with noise, 42 of 42 in a median of 3 seconds. Three minutes of a song the library had never heard produced no name. A seek inside a known song was found in a median of 2 seconds, and a cut straight into another known song in 3.
 
 Why not media keys: the browser cannot see Next or Previous. The system routes them to whichever app is playing, which is Spotify, not phosphene; if phosphene claimed them it would steal your skip. The gap a skip leaves in the audio is the next best thing.
@@ -255,7 +265,7 @@ Click the scene's name in the dock (or press `S`) for the list of all scenes.
 
 Settings: sensitivity, trails, **goo** (how much everything melts), **melody** (how hard the tune moves things), symmetry, quality, frame rate, palette (with the scenes, every so often, or one you pin), look, the pulse and its readout, starting on a random scene, auto-cycle, the song card, Song ID, lyrics, colors from the words, the song library, key colors.
 
-Keyboard: `1` to `9`, `0`, `-` and `=` jump to scenes 1 to 12, hold `Shift` for 13. `S` lists all the scenes, `←` `→` or `Space` change scene, `A` toggles auto-cycle, `C` shifts the colours, `P` steps the palette, `G` steps goo (off, medium, max), `I` names the song, `[` `]` change the symmetry, `↑` `↓` change sensitivity, `F` fullscreen, `H` hides everything, `?` lists all of this.
+Keyboard: `1` to `9`, `0`, `-` and `=` jump to scenes 1 to 12, hold `Shift` for 13. `S` lists all the scenes, `←` `→` or `Space` change scene, `A` toggles auto-cycle, `C` shifts the colours, `P` steps the palette, `G` steps goo (off, medium, max), `I` names the song, `R` lists the songs played, `[` `]` change the symmetry, `↑` `↓` change sensitivity, `F` fullscreen, `H` hides everything, `?` lists all of this.
 
 Touch: swipe sideways to change scenes, tap to show or hide the controls, double-tap for fullscreen where the browser allows it.
 
@@ -298,7 +308,7 @@ Example: `https://phosphene-viz.vercel.app/?scene=event-horizon&ui=0&auto=0&goo=
 - **Resolution.** The canvas stays at display resolution; the feedback buffers scale with the quality setting and per scene (the raymarchers render a little smaller). In Auto the renderer watches the frame time and steps the buffers down or back up; when a smaller picture is no faster (Low Power Mode holds everything to 30 frames a second) it goes back to a sharp one. The picture runs at sixty frames a second at most, on the website and the Mac alike, so trails last equally long on both. The picture is carried across a change of size, so it never flashes.
 - **Song ID.** `src/songid.js` decides what is playing and when to ask, `src/songid-worker.js` runs the song library (`src/library.js`, stored in IndexedDB) on every second of audio and fingerprints off the main thread with `src/shazam.js`, `api/recognize.js` relays to the recognition service, `api/art.js` relays artwork with CORS headers so its pixels can be read for the palette and uploaded as a texture.
 
-No frameworks and no build. The whole app is `index.html` plus the ES modules in `src/`, and two small serverless functions in `api/`.
+No frameworks and no build. The whole app is `index.html` (and `history.html`, the list of songs on a page of its own) plus the ES modules in `src/`, and two small serverless functions in `api/`.
 
 ### Performance
 
@@ -369,6 +379,7 @@ v4 (seven new scenes, four of them live simulations, the six kept from before re
 - `src/shazam.js` the recognition fingerprint (also runs in Node)
 - `src/songid.js` and `src/songid-worker.js` the Song ID state machine and off-thread fingerprinting
 - `src/library.js` the song library: landmarks, matching, following a song, and learning (also runs in Node)
+- `src/history.js` the songs played: what counts as a play, storage, and the list on screen (the website's panel and the Mac app's window)
 - `src/wordcolor.js` colours from the words: colour words, things and moods in about twenty languages, and the music's mood
 - `src/lyrics.js` the lyrics layer: fetching, timing against the song's position, and the type on screen
 - `src/spectrum.js` a JavaScript spectrum analyser, for audio pushed in by the Mac app

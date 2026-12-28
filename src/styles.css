@@ -198,7 +198,7 @@ body.has-art .np-art svg { display: none; }
 .now-sub { font: 400 10px/1.6 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--label-3); }
 
 .scene-switch { display: flex; align-items: center; gap: 4px; }
-.scene-meta { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 250px; }
+.scene-meta { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 186px; }
 .scene-line { display: flex; align-items: baseline; gap: 10px; }
 .scene-num { font: 400 10.5px/1 var(--mono); letter-spacing: .1em; color: var(--label-3); }
 .scene-name { font-weight: 300; font-size: 14.5px; letter-spacing: .14em; text-transform: lowercase; white-space: nowrap; }
@@ -322,3 +322,40 @@ body.clean .dock, body.clean .toast, body.clean .sheet-welcome { display: none; 
 .settings { max-height: calc(100dvh - 150px - var(--safe-b, 0px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--label-3) transparent; }
 .settings header { position: relative; z-index: 1; }
 @media (max-width: 720px) { .settings { max-height: calc(100dvh - 175px - var(--safe-b, 0px)); } }
+
+/* ---------- Songs played ---------- */
+.history { width: min(420px, calc(100vw - 24px)); }
+.history.open { display: flex; flex-direction: column; overflow: hidden; }
+.hist { display: flex; flex-direction: column; min-height: 0; }
+.hist [hidden] { display: none; }
+.hist-find { width: 100%; margin: 6px 0 4px; padding: 9px 12px; border: 1px solid transparent; border-radius: 10px; background: var(--fill); color: var(--label); font: inherit; font-size: 14px; outline: none; user-select: text; -webkit-user-select: text; }
+.hist-find:focus { border-color: var(--label-3); }
+.hist-find::placeholder { color: var(--label-3); }
+.hist-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -8px; padding: 0 8px; scrollbar-width: thin; scrollbar-color: var(--label-3) transparent; }
+.hist h3 { margin: 16px 0 6px; font: 400 10.5px/1 var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--label-2); }
+.hist h3:first-child { margin-top: 10px; }
+.hist-song { border-radius: 12px; margin: 0 -8px; transition: background .2s; }
+.hist-song summary { display: flex; align-items: center; gap: 12px; padding: 7px 8px; border-radius: 12px; cursor: pointer; list-style: none; }
+.hist-song summary::-webkit-details-marker { display: none; }
+.hist-song summary:hover, .hist-song[open] { background: var(--fill); }
+.hist-song[open] summary:hover { background: none; }
+.hist-song summary:focus-visible, .hist-links a:focus-visible, .hist-links button:focus-visible, .hist .pill-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.hist-art { flex: none; width: 42px; height: 42px; border-radius: 8px; overflow: hidden; background: var(--fill-hover); }
+.hist-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.hist-text { flex: 1; min-width: 0; }
+.hist-text b, .hist-text small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hist-text b { font-size: 14.5px; font-weight: 500; }
+.hist-text small { font-size: 12.5px; color: var(--label-2); }
+.hist-song time { flex: none; font-size: 12px; color: var(--label-2); font-variant-numeric: tabular-nums; }
+.hist-more { padding: 0 8px 12px 62px; }
+.hist-more > small { display: block; margin: -2px 0 8px; font-size: 12px; color: var(--label-2); }
+.hist-links { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+.hist-links a { color: var(--label); text-decoration: underline; text-decoration-color: var(--label-3); text-underline-offset: 3px; }
+.hist-links a:hover { text-decoration-color: currentColor; }
+.hist-links button { color: var(--label-2); }
+.hist-links button:hover { color: var(--label); }
+.hist-none { margin: 22px 0 26px; font-size: 14px; color: var(--label-2); }
+.hist-foot { display: flex; align-items: center; gap: 8px; padding-top: 12px; margin-top: 8px; border-top: 1px solid var(--stroke); }
+.hist-count { flex: 1; font-size: 12.5px; color: var(--label-2); font-variant-numeric: tabular-nums; }
+body.hist-page { background: #0c0c0e; }
+.hist-page .hist { height: 100dvh; max-width: 640px; margin: 0 auto; padding: 10px 20px 14px; }

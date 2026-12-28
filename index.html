@@ -20,7 +20,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@700&family=Inter:wght@200;300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/src/styles.css?v=4">
+<link rel="stylesheet" href="/src/styles.css?v=5">
 </head>
 <body>
 <canvas id="gl"></canvas>
@@ -99,6 +99,7 @@
     <button class="icon-btn file-only" id="playBtn" title="Play / pause"><svg viewBox="0 0 24 24" class="i-pause"><path d="M8 5v14M16 5v14"/></svg><svg viewBox="0 0 24 24" class="i-play"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></svg></button>
     <button class="icon-btn toggle on" id="autoBtn" title="Auto-cycle scenes (A)"><svg viewBox="0 0 24 24"><path d="M3 7h3.5c4 0 6.5 10 11 10H21M3 17h3.5c1.6 0 2.9-1.5 4-3.3M14 9.3c1-1.3 2.1-2.3 3.5-2.3H21M18.5 4.5L21 7l-2.5 2.5M18.5 14.5L21 17l-2.5 2.5"/></svg></button>
     <button class="icon-btn" id="idBtn" title="Name this song (I)"><svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="5.5"/><path d="M9.5 12a2.5 2.5 0 0 1 5 0"/></svg></button>
+    <button class="icon-btn" id="historyBtn" title="Songs played (R)"><svg viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4.5v4h4"/><path d="M12 7.5V12l3.2 2"/></svg></button>
     <button class="icon-btn" id="colorBtn" title="Shift colors (C)"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.9 1.8-1.8 0-1.4-1.3-1.6-1.3-3 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4C21 6.4 17 3 12 3z"/><circle cx="7.5" cy="11" r="1.2" fill="currentColor"/><circle cx="10" cy="7" r="1.2" fill="currentColor"/><circle cx="14.5" cy="7" r="1.2" fill="currentColor"/></svg></button>
     <button class="icon-btn" id="settingsBtn" title="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg></button>
     <button class="icon-btn fs-only" id="fsBtn" title="Fullscreen (F)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
@@ -111,6 +112,12 @@
 <div id="scenes" class="settings scenes glass" role="dialog" aria-label="Scenes">
   <header><h2>Scenes</h2><button class="icon-btn" id="scenesClose" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
   <div id="sceneList" class="scene-list"></div>
+</div>
+
+<!-- The songs that played -->
+<div id="history" class="settings history glass" role="dialog" aria-label="Songs played">
+  <header><h2>Songs played</h2><button class="icon-btn" id="historyClose" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+  <div id="historyBody" class="hist"></div>
 </div>
 
 <!-- Settings sheet -->
@@ -166,6 +173,7 @@
       <dt><kbd>P</kbd></dt><dd>Next palette</dd>
       <dt><kbd>G</kbd></dt><dd>Goo: off, medium, max</dd>
       <dt><kbd>I</kbd></dt><dd>Name this song</dd>
+      <dt><kbd>R</kbd></dt><dd>Songs played</dd>
       <dt><kbd>L</kbd></dt><dd>Lyrics on or off</dd>
       <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Less / more symmetry</dd>
       <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Sensitivity</dd>
@@ -181,6 +189,6 @@
 <div id="fatal" class="fatal"></div>
 <input id="fileInput" type="file" accept="audio/*" hidden>
 <audio id="audio" loop></audio>
-<script type="module" src="/src/main.js?v=4"></script>
+<script type="module" src="/src/main.js?v=5"></script>
 </body>
 </html>

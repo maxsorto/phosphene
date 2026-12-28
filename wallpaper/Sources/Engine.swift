@@ -177,10 +177,18 @@ final class WallpaperView: NSObject, WKScriptMessageHandler {
 
     var displayID: String { String((screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0) }
 
-    init(screen: NSScreen, scheme: EngineScheme) {
-        self.screen = screen
+    /// What every web view of this app shares: the engine's files and one place to keep things (the song library, the songs played).
+    static func configuration(_ scheme: EngineScheme) -> WKWebViewConfiguration {
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(scheme, forURLScheme: EngineScheme.scheme)
+        if let store = testStore { config.websiteDataStore = store }
+        return config
+    }
+    static var testStore: WKWebsiteDataStore?            // self-test: keep things apart from the real app's
+
+    init(screen: NSScreen, scheme: EngineScheme) {
+        self.screen = screen
+        let config = Self.configuration(scheme)
         config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.setValue(true, forKey: "developerExtrasEnabled")
         web = WKWebView(frame: NSRect(origin: .zero, size: screen.frame.size), configuration: config)

@@ -64,7 +64,7 @@ export default async function handler(req, res) {
   if (!title || title.length > 200 || artist.length > 200 || duration < 0 || duration > 7200) { res.status(400).json({ error: 'bad song' }); return; }
   try {
     const out = await findLyrics(title, artist, duration);
-    res.setHeader('Cache-Control', out.lyrics ? 'public, max-age=3600, s-maxage=86400' : 'public, max-age=300, s-maxage=600');
+    res.setHeader('Cache-Control', out.lyrics ? 'public, max-age=86400, s-maxage=604800' : 'public, max-age=300, s-maxage=600');
     res.status(200).json(out);
   } catch (e) {
     res.setHeader('Cache-Control', 'no-store');

@@ -22,7 +22,7 @@ export async function recognizeSignature(uri, samplems, language = 'en') {
     },
     signal: AbortSignal.timeout(12000),
   });
-  if (!r.ok) throw new Error('Shazam answered ' + r.status);
+  if (!r.ok) throw Object.assign(new Error('Shazam answered ' + r.status), { status: r.status });
   return r.json();
 }
 
@@ -79,6 +79,8 @@ export default async function handler(req, res) {
     if (out.match) out.match.duration = await lookupDuration(out.match.apple, out.match.title, out.match.artist);
     res.status(200).json(out);
   } catch (e) {
-    res.status(502).json({ error: String(e.message || e).slice(0, 200) });
+    // the service limits how often one address may ask: say so, so the visualizer rests instead of retrying
+    if (e.status === 429) res.status(429).json({ error: 'busy' });
+    else res.status(502).json({ error: String(e.message || e).slice(0, 200) });
   }
 }

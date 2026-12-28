@@ -47,7 +47,7 @@ export class AudioEngine {
     this.lastBeat = 0;
     this.features = new Features(48000, ANA_FFT);
     this.tones = new Tones(48000, ANA_FFT);
-    this.tapRate = 48000; this.tap = null; this.tapHead = 0; this.tapFilled = 0;
+    this.tapRate = 48000; this.tap = null; this.tapHead = 0; this.tapFilled = 0; this.tapTotal = 0;
     this.mod = new ModLock(48000);     // the pulse detector: a steady amplitude modulation in the mix (see modlock.js)
     this.onBeat = () => {};
     this.onEnded = () => {};
@@ -102,13 +102,15 @@ export class AudioEngine {
     else { const k = t.length - h; t.set(chunk.subarray(0, k), h); t.set(chunk.subarray(k), 0); }
     this.tapHead = (h + n) % t.length;
     this.tapFilled = Math.min(t.length, this.tapFilled + n);
+    this.tapTotal += n;                                    // every sample ever tapped, so a reader can ask for "what is new"
   }
 
   get tapSeconds() { return this.tapFilled / this.tapRate; }
 
-  // A contiguous copy of the most recent `seconds` of audio.
-  lastSeconds(seconds) {
-    const n = Math.min(this.tapFilled, Math.round(seconds * this.tapRate)), t = this.tap, out = new Float32Array(n);
+  // A contiguous copy of the most recent `seconds` of audio (or the most recent n samples).
+  lastSeconds(seconds) { return this.lastSamples(Math.round(seconds * this.tapRate)); }
+  lastSamples(count) {
+    const n = Math.min(this.tapFilled, count), t = this.tap, out = new Float32Array(n);
     const start = (this.tapHead - n + t.length) % t.length;
     if (start + n <= t.length) out.set(t.subarray(start, start + n));
     else { const k = t.length - start; out.set(t.subarray(start)); out.set(t.subarray(0, n - k), k); }

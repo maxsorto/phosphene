@@ -93,7 +93,7 @@ On the website the looks are in Settings, or press `M`.
 
 ## The website
 
-No install, no account, no build step. The visuals and all the analysis run on your device. Song ID sends only a sound fingerprint (a few hundred spectral peaks, never audio), and you can turn it off.
+No install, no account, no build step. The visuals and all the analysis run on your device. Song ID sends only a sound fingerprint (a few hundred spectral peaks, never audio), and you can turn it off. The songs it learns to recognise by ear stay on your device.
 
 <table>
   <tr>
@@ -193,23 +193,35 @@ It is a word list, not a translator (`src/wordcolor.js`), so it knows those lang
 
 ## Song ID
 
-With the microphone or a shared tab, phosphene names what is playing. After four seconds of music it fingerprints the audio and asks; if there is no match it tries again with eight and then twelve seconds, then backs off. When a song is named:
+With the microphone or a shared tab, phosphene names what is playing. Two things can name a song: its own **song library**, which knows the songs this device has heard before by their sound and names them in two or three seconds with no lookup at all, and a recognition service for everything else. When a song is named:
 
-- a now-playing card slides in at the top right with the cover, title, artist, tempo and key, for a few seconds when a song is named or changes, never on a timer, and only once the song is certain; the dock only ever shows the source
+- a now-playing card slides in at the top right with the cover, title, artist, tempo and key, for a few seconds when a song is named or changes, never on a timer; the dock only ever shows the source
 - the palette eases toward the cover's two most vivid colours, unless the song's words chose its colours
 - the Vinyl label and the Oracle's iris show the artwork
+- the lyrics start, in time
 
-It does not poll, and it is honest about what it knows. The card only ever shows a song it is sure of:
+**A song it has not heard before.** After four seconds of music it fingerprints the audio and asks the service; with no match it tries again with eight and then twelve seconds, then backs off. A first answer from four seconds is shown at once and checked again with eight, and twice more in the first half minute, because an intro can belong to two songs (a track that samples it, a remix, an instrumental) and the service cannot tell which until they part. The lyrics and the colours from the words wait for that second opinion. If a later answer says the music has been another song all along (it is exactly where the clock says the first one would be, and nothing skipped), that is a correction, not a change: the name is replaced and the library moves what it learned to the right song, so next time it gets it right from the first seconds even where the service does not.
 
-- **the song**, with cover, artist, tempo and key, when named
-- **nothing** while it listens, while a fingerprint is on its way, while a change is suspected and when a check comes back empty. The moment you skip, the old song and its cover are gone at once, and the card stays away until the new one is named
-- **Searching**, then the song or **Unknown song**, only when you press the identify button yourself
+**While a song plays.** Checks you should not notice are quiet: the name, the cover and the lyrics stay up, and only an answer naming another song changes anything. Hints that the song may have changed (the beat grid jumping, a new tempo, a sustained shift in timbre or harmony, a new key) only ever cause a quiet check, of the five seconds that came after them, spaced out more after each false alarm, and a sure name is not dropped for one answer: a second has to agree. "Song" and "Song (Instrumental)" or "Song - Remastered" count as one song, since the service answers with any release of the same audio. The one visible doubt is a **skip**: the audio drops to the noise floor for a fraction of a second and music returns, the signature of pressing Next. Then the cover dims and the lyrics wait while five seconds of the new music are checked, and the answer is the same song, a new one, or "Unknown song". A real silence ends the song. Quiet is judged relative to the running music level, so a faint microphone works the same as a loud tab.
 
-The match says how far into the song the excerpt was, and a free lookup says how long the song is, so phosphene knows roughly when it ends and checks again just after that. Before then only clues trigger a check, each with a weight: a skip gap (the audio drops to the noise floor for a fraction of a second, then music again: the signature of pressing Next, and the strongest clue), a long silence, the beat grid jumping (even a crossfade breaks the grid of a stable beat lock), the tempo tracker switching to a new tempo after a stable stretch, a sustained shift in timbre or in harmonic content (the last five seconds against the fifteen before them), or a new key. A medium clue is enough to doubt, and doubt always resolves: a check runs within a few seconds, and the answer is the same song, a new song, or "Unknown song". After a skip it waits for five seconds of the new song and sends only those. If a check comes back as the same song, it takes two clues to doubt again for a minute and a half. As a backstop, if anything at all looked different and the last check was more than ninety seconds ago, it checks once. Quiet is judged relative to the running music level, not an absolute number, so a faint microphone works the same as a loud tab.
+**How few lookups.** A song the library knows costs none. A new song costs nine to twelve across four minutes: the name, its second opinion, two early checks, then a position check every 45 seconds or after a hint, which is what lets the library learn it. The service limits how often one address may ask; when it says so, phosphene stops asking for a couple of minutes (longer each time) and the library carries on by itself.
+
+### The song library
+
+Every song that gets named is remembered by its sound, on your device, so the next time it is recognised at once, followed exactly, and never looked up again. It is the reason Song ID gets faster and more accurate the more you use it.
+
+- **What is kept.** Landmarks: pairs of spectral peaks (two frequencies and the time between them, the idea behind Shazam's original paper), about seventy a second, each filed with the second of the song it was heard at. Around 100 KB for a whole song, the 300 most recently played songs at most, in the browser's IndexedDB (`phosphene-library`). Landmarks cannot be turned back into sound, and the library never leaves the device. No lyrics are kept in it.
+- **Naming.** Every second, the last three and six seconds of audio are matched against every song in the library. A song is named when its landmarks line up at one position far more than any other song's do, twice in a row a second apart (or once, overwhelmingly). In the bench below that takes two seconds from clean audio and three through a small noisy speaker, with no wrong names.
+- **Following.** For the song on screen the library answers a narrower question every second: is the music still where the clock says it should be? While it is, nothing is asked of the service, hints are ignored, and the position is corrected to within a tenth of a second, which is what the lyrics keep time from. A seek is seen in about two seconds and the lyrics jump with it. A learned song that stops sounding like itself for four seconds is doubted and checked.
+- **Learning without mistakes.** Landmarks wait in a queue and are filed only up to a moment when the song's position was confirmed (by the service, or by the library itself) and agreed with the clock. So a seek, a wrong first name or a song change between two checks never files audio in the wrong place; that stretch is simply not learned this time. A stretch the library never heard is not guessed at either: a later verse that sounds like an earlier one does not count as a seek.
+- **Two songs, one intro.** When two library songs explain the same audio equally well, neither is named by ear until they part.
+- **Forgetting.** "Song library" in Settings says how many songs are known and has a Forget button. `?library=0` turns the library off for a visit. In a private window it works but lasts only for the visit.
+
+Measured on eight real songs (`tools/library-bench.mjs`, which plays them a second at a time, the way the app hears them, and works on any songs you give it): after one play each, 42 of 42 repeat plays from random places were named, none wrongly, in a median of 2 seconds, with the position a median 0.09 s off; through a simulated small speaker with noise, 42 of 42 in a median of 3 seconds. Three minutes of a song the library had never heard produced no name. A seek inside a known song was found in a median of 2 seconds, and a cut straight into another known song in 3.
 
 Why not media keys: the browser cannot see Next or Previous. The system routes them to whichever app is playing, which is Spotify, not phosphene; if phosphene claimed them it would steal your skip. The gap a skip leaves in the audio is the next best thing.
 
-Scenes that show the cover (Vinyl, Oracle) share one confidence value: the art is full while the song is known, greys out while a change is suspected, and clears when it is not. On Vinyl the tonearm sits on the groove while music plays and lifts in silence and while a skip is being checked.
+Scenes that show the cover (Vinyl, Oracle) share one confidence value: the art is full while the song is known, greys out while a skip is being checked, and clears when the song is not known. On Vinyl the tonearm sits on the groove while music plays and lifts in silence and while a skip is being checked.
 
 Press `I` to identify right now. The switch in Settings turns it off entirely (remembered).
 
@@ -217,12 +229,12 @@ How it works: the fingerprint is the same compact format the Shazam app sends, g
 
 ### Lyrics
 
-Once the song is named, its words can play over the picture, the same in every scene: the line being sung in near-white, the lines before and after it smaller and dimmer, sliding up as the song moves on. It is off on the website until you turn it on (the **Lyrics** switch in Settings, the `L` key, or `?lyrics=1`), and it needs Song ID.
+Once the song is named, its words can play over the picture, the same in every scene: the line being sung in near-white, the lines before and after it smaller and dimmer, sliding up as the song moves on. It is on by default (the **Lyrics** switch in Settings, the `L` key, or `?lyrics=0` turn it off), and it needs Song ID.
 
-- **Where the words come from.** [LRCLIB](https://lrclib.net), a free and open lyrics database with no key. The song's title, artist and length are sent to a small function (`api/lyrics.js`; the Mac app asks LRCLIB itself), nothing else. No lyrics are stored anywhere.
-- **Keeping time.** The match says where in the song the excerpt began, so the position now is that plus the excerpt's length plus the time since. Time-synced lyrics give each line its second. When only plain lyrics exist the lines are paced evenly across the song, which is a rough guide and no more; when there are none, nothing is shown.
+- **Where the words come from.** [LRCLIB](https://lrclib.net), a free and open lyrics database with no key. The song's title, artist and length are sent to a small function (`api/lyrics.js`; the Mac app asks LRCLIB itself), nothing else. Phosphene keeps no lyrics; your browser may keep the reply in its cache for a day, like any page.
+- **Keeping time.** The match says where in the song the excerpt began, so the position now is that plus the excerpt's length plus the time since. For a song the library knows, the position comes from the library instead, corrected every second. Time-synced lyrics give each line its second. When only plain lyrics exist the lines are paced evenly across the song, which is a rough guide and no more; when there are none, nothing is shown.
 - **Album cut or radio edit.** The same audio often matches two recordings whose timelines differ by the length of an intro, and the service may report the position on either. When LRCLIB has the lyrics for both lengths, the pairing in which both versions show the same line is the right one, and phosphene settles on it.
-- **Only when it is sure.** Lyrics follow the same rule as the card: a line is on screen only while the song is known. Listening, checking, a suspected change, a skip, silence or an unknown song fade it out.
+- **Only when it is sure.** A line is on screen only while the song is known and its name has had its second opinion. Listening, a skip being checked, silence or an unknown song fade it out; quiet checks do not.
 
 How it is drawn: plain type over the canvas (`src/lyrics.js`), a bold grotesque (Figtree, falling back to the system font) with a soft shadow and a faint scrim for legibility. Only transforms and opacity animate, and nothing in it takes the pointer.
 
@@ -268,7 +280,7 @@ Pick a source on the first screen:
 - **Audio file**. Pick or drag in an MP3, WAV, FLAC or M4A. It plays through your speakers with a scrub bar.
 - **Just watch**. A built-in silent beat, no permissions needed.
 
-Settings: sensitivity, trails, **goo** (how much everything melts), **melody** (how hard the tune moves things), symmetry, quality, auto-cycle, Song ID, colors from the words, key colors.
+Settings: sensitivity, trails, **goo** (how much everything melts), **melody** (how hard the tune moves things), symmetry, quality, auto-cycle, Song ID, lyrics, colors from the words, the song library, key colors.
 
 Keyboard: `1` to `9`, `0`, `-` and `=` jump to scenes 1 to 12, hold `Shift` for 13 to 23. `←` `→` or `Space` change scene, `A` toggles auto-cycle, `C` shifts the colours, `P` steps the palette, `G` steps goo (off, medium, max), `I` names the song, `[` `]` change the symmetry, `↑` `↓` change sensitivity, `F` fullscreen, `H` hides everything, `?` lists all of this.
 
@@ -294,6 +306,7 @@ Handy for streaming (OBS browser source), projectors and sharing a look:
 | `?melody=1.5` | How hard the melody moves things (0 to 2) |
 | `?palette=acid` | Hold one palette: rainbow, acid, orchid, ember, candy, lagoon or coral |
 | `?np=1` | Keep the now-playing card in clean mode (for a stream overlay) |
+| `?library=0` | Song ID without the song library for this visit (nothing learned, nothing named by ear) |
 | `?debug` | Log Song ID's states and clues to the console, expose `window.phosphene` |
 | `?demo` | Skip the source picker and start on the demo beat |
 
@@ -309,7 +322,7 @@ Example: `https://phosphene-viz.vercel.app/?scene=19&ui=0&auto=0&goo=0.7`
 - **Overlay passes.** Swarm draws 60,000 additive points and Scope draws its beam as a line strip, both straight into the feedback buffer with positions computed from the vertex id alone.
 - **Display pass.** The frame's mip chain is generated once and read several ways: level 0 for the picture, the middle levels for clarity and bloom, the 1 x 1 top level for auto exposure. Then a lens that breathes with the bar, chromatic aberration that grows with the kick, thin-film iridescence, tone mapping, grain and a vignette.
 - **Resolution.** The canvas stays at display resolution; the feedback buffers scale with the quality setting and per scene (the raymarchers render a little smaller). In Auto the renderer watches the frame time and steps the buffers down or back up. The picture is carried across a change of size, so it never flashes.
-- **Song ID.** `src/songid.js` schedules attempts, `src/songid-worker.js` fingerprints off the main thread with `src/shazam.js`, `api/recognize.js` relays to the recognition service, `api/art.js` relays artwork with CORS headers so its pixels can be read for the palette and uploaded as a texture.
+- **Song ID.** `src/songid.js` decides what is playing and when to ask, `src/songid-worker.js` runs the song library (`src/library.js`, stored in IndexedDB) on every second of audio and fingerprints off the main thread with `src/shazam.js`, `api/recognize.js` relays to the recognition service, `api/art.js` relays artwork with CORS headers so its pixels can be read for the palette and uploaded as a texture.
 
 No frameworks and no build. The whole app is `index.html` plus the ES modules in `src/`, and two small serverless functions in `api/`.
 
@@ -371,6 +384,7 @@ v3 (this: the melodic ear and a melody-driven rewrite of every scene, rebuilt Au
 - `src/features.js` the rhythmic ear: onsets, tempo, beat phase, bars, drops, key
 - `src/shazam.js` the recognition fingerprint (also runs in Node)
 - `src/songid.js` and `src/songid-worker.js` the Song ID state machine and off-thread fingerprinting
+- `src/library.js` the song library: landmarks, matching, following a song, and learning (also runs in Node)
 - `src/wordcolor.js` colours from the words: colour words, things and moods in about twenty languages, and the music's mood
 - `src/lyrics.js` the lyrics layer: fetching, timing against the song's position, and the type on screen
 - `src/spectrum.js` a JavaScript spectrum analyser, for audio pushed in by the Mac app
@@ -379,6 +393,7 @@ v3 (this: the melodic ear and a melody-driven rewrite of every scene, rebuilt Au
 - `src/main.js` UI, controls, gestures, URL options and the frame loop
 - `src/styles.css` the interface
 - `api/recognize.js`, `api/art.js` and `api/lyrics.js` the Vercel functions
+- `tools/library-bench.mjs` measures the song library on real songs
 - `serve.mjs` local server with the API functions, no dependencies
 - `dev.html` development host that keeps a shared tab's audio across reloads
 - `wallpaper/` the Mac desktop wallpaper app: `Sources/App.swift` (menu bar, when to wake and sleep), `Engine.swift` (the desktop window and web view), `AudioTap.swift` (hearing the Mac), `build.sh`, `setup-signing.sh` (a one-time local signing identity)

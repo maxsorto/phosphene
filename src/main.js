@@ -39,7 +39,7 @@ addEventListener('resize', () => renderer.resize());
 // The lyrics layer: the words of the named song over the picture, the same in every scene. Off on the
 // website until asked for (?lyrics=1 or the switch in Settings); the wallpaper's menu decides for the desktop.
 const lyricSync = new LyricSync(), lyricLayer = new LyricLayer($('lyrics'));
-let lyricsOn = wallpaper ? false : params.has('lyrics') ? params.get('lyrics') !== '0' : store.get('lyrics', false);
+let lyricsOn = wallpaper ? false : params.has('lyrics') ? params.get('lyrics') !== '0' : store.get('lyrics', true);
 let lyricNow = null, lyricKey = '', glOpacity = 1;
 // Colours from the words: the song's lyrics choose its palette (see wordcolor.js). On by default.
 let wordsOn = params.has('words') ? params.get('words') !== '0' : store.get('words', true);
@@ -78,7 +78,7 @@ let rotating = false, paletteT = 0, paletteEvery = 45;                         /
 // The words come before a pinned palette: they are the default, and switching them off hands it back.
 function wantedPalette(now) {
   const preset = PALETTES[presetIx];
-  if (song && shownFor === song) return preset;
+  if (song && shownFor === song.key) return preset;
   if (wordsOn && words.moment && now < words.until) return words.moment;
   if (wordsOn && palette.words) return palette.words;
   if (pinned || !palette.album) return preset;
@@ -87,7 +87,8 @@ function wantedPalette(now) {
 // Read the song's words once its lyrics arrive, the line being sung as each one starts, and the music's mood
 // when the words alone say too little.
 function readWords(want, line, now, f) {
-  if (want !== words.song) { Object.assign(words, { song: want, entry: null, read: null, mood: null, lineK: -1, moment: null, momentFam: null, until: 0 }); palette.words = null; }
+  if ((want ? want.key : null) === (words.song ? words.song.key : null)) words.song = want;       // the same song, placed anew (a seek, a re-check)
+  else { Object.assign(words, { song: want, entry: null, read: null, mood: null, lineK: -1, moment: null, momentFam: null, until: 0 }); palette.words = null; }
   const e = want && lyricSync.entry;
   if (!wordsOn || !e) return;
   if (e.state === 'ready' && words.entry !== e) {
@@ -402,6 +403,7 @@ let errorToastT = -1e9;
 const songId = new SongID(audio, {
   onError: msg => { if (last - errorToastT > 300) { errorToastT = last; toast('Song ID', String(msg).slice(0, 80)); } },
   onState: s => { $('idBtn').classList.toggle('busy', s === 'identifying'); },
+  onLibrary: lib => showLibrary(lib),
   onMatch: async (m, changed) => {
     if (!m) { clearSongDisplay(); return; }
     const fresh = changed || !song || song.key !== m.key;
@@ -411,7 +413,7 @@ const songId = new SongID(audio, {
     if (m.genre) body.dataset.genre = m.genre.toLowerCase();
     try {
       const img = await loadArt(m.art || m.bg);
-      if (song !== m) return;
+      if (!song || song.key !== m.key) return;
       $('npArt').style.backgroundImage = `url("${img.src}")`;
       body.classList.add('has-art');
       renderer.setArt(img);
@@ -422,6 +424,8 @@ const songId = new SongID(audio, {
   },
 });
 songId.enabled = store.get('songid', true);
+// a jump in a file you are playing is a skip nobody has to guess at: the name waits while the new place is found
+audio.el.addEventListener('seeked', () => { if (audio.source === 'file' && audio.el.currentTime > 0.5) songId.clue('gap', performance.now() / 1000); });
 if (songId.debug) window.phosphene = {                               // ?debug exposes the internals
   audio, songId, renderer, u, base, palette, setScene: i => setScene(i, { quiet: true }), scenes: SCENES, lyricSync, lyricLayer, words,
   // GPU milliseconds per frame for every scene (or one), at the current resolution
@@ -459,6 +463,18 @@ function syncLyricSwitch() {
   $('lyricSwitch').classList.toggle('on', lyricsOn); $('lyricSwitch').setAttribute('aria-checked', lyricsOn);
   $('lyricRow').classList.toggle('needs-id', !songId.enabled);
 }
+// The song library: the songs this device has heard, known by their sound (src/library.js).
+function showLibrary(lib) {
+  const n = lib.songs, row = $('libRow');
+  if (!row) return;
+  $('libNote').textContent = n ? `${n} song${n === 1 ? '' : 's'} known by ear: named at once, no lookup` + (lib.persist ? '' : ' (this visit only)')
+    : 'songs you play are learned by ear, on this device';
+  $('libForget').hidden = !n;
+}
+function forgetLibrary() {
+  songId.forget(); clearSongDisplay(); songId.reset();
+  toast('Song library emptied', 'songs will be learned again as they play');
+}
 function identifyNow() {
   if (audio.source === 'demo') { toast('Pick a real source first', 'Song ID needs the mic, a tab or a file'); return; }
   if (!songId.enabled) setSongId(true);
@@ -478,6 +494,7 @@ $('colorBtn').onclick = shiftColors;
 $('idBtn').onclick = identifyNow;
 $('idSwitch').onclick = () => setSongId(!songId.enabled);
 $('lyricSwitch').onclick = () => setLyrics(!lyricsOn);
+if ($('libForget')) $('libForget').onclick = forgetLibrary;
 $('wordSwitch').onclick = () => setWords(!wordsOn, true);
 $('wordSwitch').classList.toggle('on', wordsOn); $('wordSwitch').setAttribute('aria-checked', wordsOn);
 $('keySwitch').onclick = () => { keyColors = !keyColors; store.set('keycolors', keyColors); $('keySwitch').classList.toggle('on', keyColors); if (!keyColors) cTarget = null; };
@@ -698,16 +715,19 @@ function frame(now) {
   else {
     const want = (lyricsOn || wordsOn) && songId.enabled ? song : null;
     lyricSync.track(want);
-    const line = want && songId.state === 'known' ? lyricSync.at(now) : null;
+    const line = want && songId.state === 'known' && songId.confirmed ? lyricSync.at(now) : null;   // a name from a first short listen waits for its second opinion
+    // once the lyrics know which clock the song runs on, the song library remembers it
+    const le = want && lyricSync.entry;
+    if (le && le.synced && le.state === 'ready' && le.anchor && !le.cands) songId.lyricPosition(lyricSync.position(now), now);
     if (lyricsOn) ly = line;
-    readWords(want && songId.state !== 'idle' ? want : null, line, now, f);
+    readWords(want && songId.confirmed ? want : null, line, now, f);
   }
   const lyKey = ly ? [ly.k, ly.cur, ly.prev, ly.next].join('|') : '';
   if (lyKey !== lyricKey) { lyricKey = lyKey; lyricNow = ly; lookT = 0; }   // tell the other displays at once
   lyricLayer.show(ly);
   lyricLayer.frame((wallpaper ? 1 - u.BGA : 1) * (saverOn ? 1 : glOpacity), f.beatPulse);
   // the tonearm: down while music plays, lifted in silence and while a skip is being checked
-  const checking = !song && (songId.state === 'suspect' || songId.state === 'identifying');
+  const checking = songId.doubting || (!song && (songId.state === 'suspect' || songId.state === 'identifying'));
   let arm = audio.source !== 'demo' && ((f.quiet && f.quietFor > 1) || checking) ? 0 : 1;
   if (follower && lead) arm = lead.arm;
   if (rotating && !follower && calm > 0.5 && now - paletteT > paletteEvery && !(wordsOn && palette.words)) {   // a different palette every so often; the colours ease across
@@ -782,10 +802,10 @@ if (wallpaper) {
     // byHand: picked in the menu just now, so it beats the words for the rest of this song
     setPalette: (i, byHand) => {
       rotating = i === -2; pinned = i >= 0 || rotating;
-      if (i >= 0) { setPreset(i, false); if (byHand) shownFor = song; } else if (rotating) paletteT = performance.now() / 1000; else if (palette.album) palette.to = palette.album;
+      if (i >= 0) { setPreset(i, false); if (byHand) shownFor = song ? song.key : null; } else if (rotating) paletteT = performance.now() / 1000; else if (palette.album) palette.to = palette.album;
     },
     // show this palette now without changing the mode: the menu's stepper, and the random start
-    showPreset: (i, byHand) => { presetIx = (i + PALETTES.length) % PALETTES.length; palette.to = PALETTES[presetIx]; if (byHand) shownFor = song; paletteT = performance.now() / 1000; post({ type: 'palette', index: presetIx }); },
+    showPreset: (i, byHand) => { presetIx = (i + PALETTES.length) % PALETTES.length; palette.to = PALETTES[presetIx]; if (byHand) shownFor = song ? song.key : null; paletteT = performance.now() / 1000; post({ type: 'palette', index: presetIx }); },
     // another display's engine leads: take its scene, symmetry, palette, hue, clock and album art
     follow(s) {
       if (!follower || !s) return;
@@ -835,6 +855,7 @@ if (wallpaper) {
       scene: u.scene, auto, palette: presetIx, paused, veil: +veil.toFixed(2), calm: +calm.toFixed(2), quiet: F().quiet,
       rms: +(audio.rms || 0).toFixed(4), bpm: Math.round(F().bpm), note: audio.tones.m.name, songState: songId.state,
       song: song ? song.title + ' / ' + song.artist : null, fps: Math.round(fpsNow), size: [renderer.W, renderer.H],
+      songLib: { ...songId.library, ...songId.counts, byEar: !!(song && song.lib), followed: songId.followed(performance.now() / 1000) },
       canvas: [renderer.CW, renderer.CH], backdrop: hasBackdrop, err: renderer.lastError || null,
       label: $('wpLabel') ? $('wpLabel').textContent : null,
       follower, pinned, rotating, saver: saverOn, demoing: !!audio.demoing, BT: +u.BT.toFixed(2), K: u.K, hue: +base.C.toFixed(3), clock: +vt.toFixed(2), to: palette.to.a.concat(palette.to.d).map(v => +v.toFixed(3)),

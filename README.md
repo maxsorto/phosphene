@@ -2,7 +2,7 @@
 
 # phosphene
 
-A psychedelic audio visualizer that runs in your browser, and as the living wallpaper of your Mac. Twenty-five GPU shader worlds (fractals, a wormhole, liquid light, dripping goop, an all-seeing eye, oil-slick rainbows, a terrain built from your song, a bedside monitor, a spinning record and more) that melt and pulse with whatever you are listening to: Spotify in a browser tab, YouTube, your microphone or a local file.
+A psychedelic audio visualizer that runs in your browser, and as the living wallpaper of your Mac. Twenty-six GPU worlds (sand dancing on a ringing plate, ink in water, a living slime mould, a black hole with your song falling into it, fractals, liquid light, dripping goop, an all-seeing eye, a spinning record and more) that melt and pulse with whatever you are listening to: Spotify in a browser tab, YouTube, your microphone or a local file.
 
 It listens like a musician. It finds the tempo and locks onto the beat, counts bars so scene changes land on the downbeat, tells kicks from snares from hats, notices drops, and works out the key. And it follows the **melody**: every scene gets a semitone-resolution spectrum, the twelve notes of the scale and the pitch of the tune itself, so the shapes move with the notes and not only with the drums. It can also name the song that is playing, Shazam-style, and pull the album's colours into the picture.
 
@@ -25,7 +25,7 @@ The best way to live with Phosphene: a small menu bar app that turns your Mac's 
 
 - **Your wallpaper stays your wallpaper.** While nothing plays, the app is invisible and asleep, and costs nothing. When music starts, the visualizer burns through your desktop (the window is genuinely transparent, so it works over any wallpaper, even a video one) and melts back a few seconds after the music stops. Desktop icons stay on top.
 - **It hears the Mac directly.** No microphone, no tab sharing: it taps what the Mac is playing, either everything or one app (Spotify, Music, a browser), chosen from the menu bar. This is the "capture the desktop apps directly" item that used to be on the roadmap.
-- **Menu bar controls.** What to listen to, scene (or change with the music), palette, opacity, goo and melody, what to do when the music stops (show my wallpaper, or keep drifting slowly), frame rate, which displays, Song ID, open at login.
+- **Menu bar controls.** What to listen to, scene (or change with the music), palette, opacity, goo, melody, trails and sensitivity, quality, symmetry, lyrics and the song library, what to do when the music stops (show my wallpaper, or keep drifting slowly), frame rate, which displays, Song ID, open at login.
 - **Palettes your way.** Pin one, let it change with the scenes, or have it change every so often on its own (about every 45 seconds, easing across). A second stepper row in the menu steps through palettes.
 - **Skip from the menu bar.** A small skip button beside the icon goes to the next scene in one click (right-click or Option-click for the previous one), and a stepper row in the menu steps through scenes without closing it. The scene's name fades in at the bottom left of the desktop for a moment. The button can be hidden from the menu.
 - **Every display matches.** One display's engine leads and the others copy its scene, palette, hue, clock and album art, so two screens never drift into different colours. A palette picked in the menu stays until you pick another, even when Song ID finds the album.
@@ -67,6 +67,8 @@ To test it without touching the audio permission, `Phosphene Wallpaper.app/Conte
 
 How it works: a borderless, click-through window at desktop level (above the wallpaper, below the icons) on each display holds a transparent `WKWebView`, which loads the engine from the app bundle with `?wallpaper`. WebKit draws WebGL through Metal, so the shaders run on the same GPU path a hand-written Metal port would use. Audio comes from a Core Audio process tap, is mixed to mono in Swift and pushed to the page sixty times a second, where `src/spectrum.js` (a JavaScript FFT that matches the Web Audio analyser) feeds the same ears as the website. Swift decides when music is playing (most of a second of sound to wake, four seconds of silence to sleep, so a notification ping does not count) and tells the engine to melt in or out; the engine's display pass does the dissolve and writes a transparent canvas where the desktop should show. Song ID and album art are relayed through the website's functions; lyrics are looked up by the app itself.
 
+**Same as the website.** Both run the same engine and carry the same choices: every scene, palette and look, every slider, quality, symmetry, frame rate, starting at random, the song card, lyrics, naming a song on demand and the song library. What differs is only what the place allows: the Mac app hears any app without sharing a tab, covers every display and doubles as a screen saver; the website takes a microphone or a file.
+
 ## Looks and the pulse
 
 <p align="center"><img src="docs/images/look-focus.jpg" alt="The Focus look: Aurora, dimmed and slowed, with the edges of the screen stilled" width="100%"></p>
@@ -97,51 +99,52 @@ No install, no account, no build step. The visuals and all the analysis run on y
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/scene-goop.jpg" alt="14 Goop"></td>
-    <td width="50%"><img src="docs/images/scene-oracle.jpg" alt="15 Oracle"></td>
+    <td width="50%"><img src="docs/images/scene-chladni.jpg" alt="Chladni"></td>
+    <td width="50%"><img src="docs/images/scene-singing-sand.jpg" alt="Singing Sand"></td>
   </tr>
   <tr>
-    <td><img src="docs/images/scene-oil.jpg" alt="17 Oil Slick"></td>
-    <td><img src="docs/images/scene-canyon.jpg" alt="19 Canyon"></td>
+    <td><img src="docs/images/scene-cymatics.jpg" alt="Cymatics"></td>
+    <td><img src="docs/images/scene-resonance.jpg" alt="Resonance"></td>
   </tr>
   <tr>
-    <td><img src="docs/images/scene-fractal.jpg" alt="01 Fractal Bloom"></td>
-    <td><img src="docs/images/scene-wormhole.jpg" alt="02 Wormhole"></td>
+    <td><img src="docs/images/scene-ink.jpg" alt="Ink"></td>
+    <td><img src="docs/images/scene-mycelium.jpg" alt="Mycelium"></td>
   </tr>
   <tr>
-    <td><img src="docs/images/scene-liquid.jpg" alt="03 Liquid Dream"></td>
-    <td><img src="docs/images/scene-mandala.jpg" alt="04 Spectral Mandala"></td>
+    <td><img src="docs/images/scene-event-horizon.jpg" alt="Event Horizon"></td>
+    <td><img src="docs/images/scene-living-skin.jpg" alt="Living Skin"></td>
   </tr>
   <tr>
-    <td><img src="docs/images/scene-gyroid.jpg" alt="05 Gyroid Flight"></td>
-    <td><img src="docs/images/scene-julia.jpg" alt="06 Julia Bloom"></td>
+    <td><img src="docs/images/scene-liquid.jpg" alt="Liquid Dream"></td>
+    <td><img src="docs/images/scene-julia.jpg" alt="Julia Bloom"></td>
   </tr>
   <tr>
-    <td><img src="docs/images/scene-hyperspace.jpg" alt="07 Hyperspace"></td>
-    <td><img src="docs/images/scene-moire.jpg" alt="08 Moire"></td>
+    <td><img src="docs/images/scene-moire.jpg" alt="Moiré"></td>
+    <td><img src="docs/images/scene-horizon.jpg" alt="Neon Horizon"></td>
   </tr>
   <tr>
-    <td><img src="docs/images/scene-horizon.jpg" alt="09 Neon Horizon"></td>
-    <td><img src="docs/images/scene-pulsar.jpg" alt="10 Pulsar"></td>
+    <td><img src="docs/images/scene-oil.jpg" alt="Oil Slick"></td>
+    <td><img src="docs/images/scene-fractal.jpg" alt="Fractal Bloom"></td>
   </tr>
   <tr>
-    <td><img src="docs/images/scene-vitals.jpg" alt="11 Vitals"></td>
-    <td><img src="docs/images/scene-vinyl.jpg" alt="12 Vinyl"></td>
+    <td><img src="docs/images/scene-goop.jpg" alt="Goop"></td>
+    <td><img src="docs/images/scene-oracle.jpg" alt="Oracle"></td>
   </tr>
   <tr>
-    <td><img src="docs/images/scene-aurora.jpg" alt="13 Aurora"></td>
-    <td><img src="docs/images/scene-sigil.jpg" alt="16 Sigil"></td>
+    <td><img src="docs/images/scene-sigil.jpg" alt="Sigil"></td>
+    <td><img src="docs/images/scene-mandala.jpg" alt="Spectral Mandala"></td>
   </tr>
   <tr>
-    <td><img src="docs/images/scene-chladni.jpg" alt="18 Chladni"></td>
-    <td><img src="docs/images/scene-sonar.jpg" alt="20 Sonar"></td>
+    <td><img src="docs/images/scene-canyon.jpg" alt="Canyon"></td>
+    <td><img src="docs/images/scene-gyroid.jpg" alt="Gyroid Flight"></td>
   </tr>
   <tr>
-    <td><img src="docs/images/scene-scope.jpg" alt="21 Scope"></td>
-    <td><img src="docs/images/scene-swarm.jpg" alt="22 Swarm"></td>
+    <td><img src="docs/images/scene-wormhole.jpg" alt="Wormhole"></td>
+    <td><img src="docs/images/scene-crystal.jpg" alt="Crystal"></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="docs/images/scene-crystal.jpg" alt="23 Crystal"></td>
+    <td><img src="docs/images/scene-vinyl.jpg" alt="Vinyl"></td>
+    <td><img src="docs/images/scene-aurora.jpg" alt="Aurora"></td>
   </tr>
 </table>
 
@@ -149,31 +152,36 @@ No install, no account, no build step. The visuals and all the analysis run on y
 
 | | Scene | What it is | What the music drives |
 |---|---|---|---|
-| 01 | Fractal Bloom | Kaleidoscopic iterated function system, folded into N-way symmetry | Seven bands of notes set the ring radii; the melody bends the fold itself, so the pattern reshapes with the tune; lines flash on snares and new notes |
-| 02 | Wormhole | A tunnel of panelled walls | Sound travels down it: every kick and note is a ring of light racing away, each note in its own colour; the tune twists the tunnel; the far end glows the colour of the current note |
-| 03 | Liquid Dream | Marbled, domain-warped oil | Each contour of the marble listens to a note and lights when it sounds; the melody pushes the whole pool; kicks and notes send ripples |
-| 04 | Spectral Mandala | Fourteen rings and a crown of twelve arcs | Each ring is a band of notes; the crown is the scale, one arc per note; the ring at the melody's pitch rings out on every note |
-| 05 | Gyroid Flight | Raymarched gyroid lattice with a carved flight path | Lit by the song racing ahead (around the path is pitch, ahead is time); the melody winds the lattice tighter or looser; drops flip the palette |
-| 06 | Julia Bloom | A Julia set whose parameter walks the edge of the Mandelbrot cardioid | The melody's pitch picks the point, so every note has its own shape, and each new note pushes it over the edge for a moment; escape bands light with the notes |
-| 07 | Hyperspace | Star streaks, streaming gas and a twelve-note core | Every star listens to one pitch and streaks when it sounds; the core ring lights the notes of the scale; a shock ring on every beat |
-| 08 | Moiré | Two drifting ring fields multiplied into op-art interference | Ring density follows the melody: higher notes, finer rings; snares invert the print |
-| 09 | Neon Horizon | Synthwave: striped sun, a wet road that mirrors the sky, three ridges of mountains | The mountains are cut from the last seconds of the song; one grid row passes per beat and a bar of light runs in on each; lanes light by pitch; the sun pulses on the kick |
-| 10 | Pulsar | Thirty-two ridgelines with hidden-line removal, after the plot of pulsar CP 1919 made famous by *Unknown Pleasures* | Each line is the spectrum a tenth of a second further back, bass in the middle; kicks and notes ride back through the stack; behind it a pulsar sweeps its beams a quarter turn per beat |
-| 11 | Vitals | A four-lane bedside monitor with live readouts | I the pulse (a heartbeat per beat), II the melody drawn as a line, III the bass as a pleth wave, IV a scrolling spectrogram; readouts for HR, the current note and key, energy and the beat of the bar |
-| 12 | Vinyl | A record on a table, seen from a drifting camera | The song ripples out through the grooves from the label (each ring keeps the colour of the note that made it) and on across the table; a holographic sheen slides as the view tilts; drops spin it back; the label is the album cover once the song is named; the tonearm lifts in silence and while a skip is checked |
-| 13 | Aurora | Curtains of light sweeping over a still lake that mirrors them | Across the sky is up the scale: curtains brighten where the notes are; kicks flare their feet, hats twinkle the stars |
-| 14 | Goop | Eight gooey blobs that drip down the screen and merge | One blob per octave of the song; the melody leans them; snares and notes flash the rims. Turn Goo up. |
-| 15 | Oracle | An all-seeing eye, ringed by a kaleidoscope of smaller eyes | It follows the melody: it looks up as the tune climbs; the iris is the spectrum, the pupil dilates on notes and kicks, drops blink; the cover shows in the iris while the song is known |
-| 16 | Sigil | Rune rings turning at different speeds around nested polygons | Inner runes each listen to a pitch; the outer ring spells the twelve notes; the polygons turn with the tune |
-| 17 | Oil Slick | Thin-film interference rainbows on black oil | The film thickens and thins with the melody so the rainbows slide; each note drops a pebble at its own spot; kicks ripple it |
-| 18 | Chladni | Sand gathering at the nodes of a vibrating plate | The melody picks the mode, so the pattern changes with the tune; grains jump on kicks and notes |
-| 19 | Canyon | Raymarched flight through a canyon made of the song | The walls are the last eight seconds of the spectrum, low notes tallest, with strata up them; wires glow on kicks and where notes began |
-| 20 | Sonar | A radar sweep over a polar spectrogram | Out from the centre is up the scale, around is time; the note just played rings at its radius |
-| 21 | Scope | An oscilloscope: a phosphor beam, the waveform wrapped around a ring, twelve lamps | The actual waveform against a delayed copy of itself, auto-gained to fill the dial; the lamps light the notes of the scale |
-| 22 | Swarm | Sixty thousand particles on a Clifford strange attractor | Each particle is tuned to a note and glows when it sounds; the melody leans the attractor's shape; kicks fatten the particles |
+| 01 | Chladni | Sand gathering at the nodes of a vibrating plate | The melody picks the mode, so the pattern changes with the tune; grains jump on kicks and notes; the plate glows where it is moving most |
+| 02 | Liquid Dream | Marbled, domain-warped oil | Each contour of the marble listens to a note and lights when it sounds; the melody pushes the whole pool; kicks and notes send ripples |
+| 03 | Julia Bloom | A Julia set whose parameter walks the edge of the Mandelbrot cardioid | The melody's pitch picks the point, so every note has its own shape, and each new note pushes it over the edge for a moment; escape bands light with the notes |
+| 04 | Moiré | Two drifting ring fields multiplied into op-art interference | Ring density follows the melody: higher notes, finer rings; snares invert the print |
+| 05 | Neon Horizon | Synthwave: striped sun, a wet road that mirrors the sky, three ridges of mountains | The mountains are cut from the last seconds of the song; one grid row passes per beat and a bar of light runs in on each; lanes light by pitch; the sun pulses on the kick |
+| 06 | Oil Slick | Thin-film interference rainbows on black oil | The film thickens and thins with the melody so the rainbows slide; each note drops a pebble at its own spot; kicks ripple it |
+| 07 | Singing Sand | The same plate for real: 262,144 grains, each one simulated, shaken off whatever moves and settling where the plate is still | The melody chooses one of twenty-five true plate modes, ordered by pitch; louder music shakes harder, a kick throws the sand into the air |
+| 08 | Cymatics | A dish of water on a loudspeaker, standing waves lit by twelve lamps | The tune sets the wavelength and how many-sided the figure is; each lamp is a note of the scale; kicks drive the water harder |
+| 09 | Resonance | A Chladni figure in three dimensions: a ball carved along the surfaces where it does not move | The melody picks the mode, and the ball re-carves itself; light comes from inside, by band |
+| 10 | Ink | Coloured ink in water, a real incompressible fluid | Every note is a drop of ink in its own colour, every kick a shove that rolls it into vortices |
+| 11 | Mycelium | A slime mould: 262,144 creatures that follow each other's trails and grow a network | Three breeds live on the bass, the middle and the highs, and each thrives when its part of the music plays |
+| 12 | Event Horizon | A black hole that bends its own light, ray by ray | The disc falling in is the spectrogram: the rim is now, the inner edge is four seconds ago; the side turning toward you is brighter, as it should be |
+| 13 | Living Skin | Two chemicals reacting: spots, stripes and mazes that never stop growing | The tune moves the borders between spots and mazes; a kick is a drop of the second chemical; each patch listens to its own notes |
+| 14 | Fractal Bloom | Kaleidoscopic iterated function system, folded into N-way symmetry | Seven bands of notes set the ring radii; the melody bends the fold itself, so the pattern reshapes with the tune; lines flash on snares and new notes |
+| 15 | Goop | Eight gooey blobs that drip down the screen and merge | One blob per octave of the song; the melody leans them; snares and notes flash the rims. Turn Goo up. |
+| 16 | Oracle | An all-seeing eye, ringed by a kaleidoscope of smaller eyes | It follows the melody: it looks up as the tune climbs; the iris is the spectrum, the pupil dilates on notes and kicks, drops blink; the cover shows in the iris while the song is known |
+| 17 | Sigil | Rune rings turning at different speeds around nested polygons | Inner runes each listen to a pitch; the outer ring spells the twelve notes; the polygons turn with the tune |
+| 18 | Spectral Mandala | Fourteen rings and a crown of twelve arcs | Each ring is a band of notes; the crown is the scale, one arc per note; the ring at the melody's pitch rings out on every note |
+| 19 | Julia Bloom V2 | Julia Bloom that comes apart every sixteen beats and rejoins as a different shape: two to five arms, sometimes a mirrored skull or mask, sometimes extra limbs | The melody picks the shape as in Julia Bloom, and each new note pushes it over the edge; the beat count decides when the pieces part and what they come back as |
+| 20 | Canyon | Raymarched flight through a canyon made of the song | The walls are the last eight seconds of the spectrum, low notes tallest, with strata up them; wires glow on kicks and where notes began |
+| 21 | Gyroid Flight | Raymarched gyroid lattice with a carved flight path | Lit by the song racing ahead (around the path is pitch, ahead is time); the melody winds the lattice tighter or looser; drops flip the palette |
+| 22 | Wormhole | A tunnel of panelled walls | Sound travels down it: every kick and note is a ring of light racing away, each note in its own colour; the tune twists the tunnel; the far end glows the colour of the current note |
 | 23 | Crystal | Voronoi cells, each lit by its own note | A cell shines when its pitch sounds; the melody's own cells flash on each note; seams glow on snares |
-| 24 | Julia Bloom V2 | Julia Bloom that comes apart every sixteen beats and rejoins as a different shape: two to five arms, sometimes a mirrored skull or mask, sometimes extra limbs | The melody picks the shape as in Julia Bloom, and each new note pushes it over the edge; the beat count decides when the pieces part and what they come back as |
-| 25 | Stillwater | Light pooling and drifting on dark water. Nothing in it answers the beat, and the tune only tints it. Made for music you work to, and the scene the calm looks open on |
+| 24 | Vinyl | A record on a table, seen from a drifting camera | The song ripples out through the grooves from the label (each ring keeps the colour of the note that made it) and on across the table; a holographic sheen slides as the view tilts; drops spin it back; the label is the album cover once the song is named; the tonearm lifts in silence and while a skip is checked |
+| 25 | Aurora | Curtains of light sweeping over a still lake that mirrors them | Across the sky is up the scale: curtains brighten where the notes are; kicks flare their feet, hats twinkle the stars |
+| 26 | Stillwater | Light pooling and drifting on dark water. Nothing in it answers the beat, and the tune only tints it. Made for music you work to, and the scene the calm looks open on |
+
+Four of these (Singing Sand, Ink, Mycelium and Living Skin) are simulations rather than drawings: what is on screen depends on everything the music has done so far, so they never play the same way twice.
+
+Pulsar, Vitals, Hyperspace, Sonar, Scope and Swarm were retired in v4. They are in the git history (`a253ef4`).
 
 Every scene draws into a feedback buffer. Each frame the previous image is melted along a slowly turning flow, dripped, zoomed, swirled and hue-shifted a little before the new one is laid on top. That is where the trails and the oozing come from; the **Goo** setting is how much. Kicks punch the zoom and split the colour channels, drops crank everything, and each new note tints the trails, so a tune leaves rings of different colours behind it.
 
@@ -269,7 +277,7 @@ The **Melody** setting scales how hard the tune moves things.
     <td width="50%"><img src="docs/images/settings.jpg" alt="Settings"></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="docs/images/dock.jpg" alt="The player dock"></td>
+    <td colspan="2"><img src="docs/images/scenes.jpg" alt="The scene list, opened from the dock"></td>
   </tr>
 </table>
 
@@ -280,9 +288,11 @@ Pick a source on the first screen:
 - **Audio file**. Pick or drag in an MP3, WAV, FLAC or M4A. It plays through your speakers with a scrub bar.
 - **Just watch**. A built-in silent beat, no permissions needed.
 
-Settings: sensitivity, trails, **goo** (how much everything melts), **melody** (how hard the tune moves things), symmetry, quality, auto-cycle, Song ID, lyrics, colors from the words, the song library, key colors.
+Click the scene's name in the dock (or press `S`) for the list of all scenes.
 
-Keyboard: `1` to `9`, `0`, `-` and `=` jump to scenes 1 to 12, hold `Shift` for 13 to 23. `←` `→` or `Space` change scene, `A` toggles auto-cycle, `C` shifts the colours, `P` steps the palette, `G` steps goo (off, medium, max), `I` names the song, `[` `]` change the symmetry, `↑` `↓` change sensitivity, `F` fullscreen, `H` hides everything, `?` lists all of this.
+Settings: sensitivity, trails, **goo** (how much everything melts), **melody** (how hard the tune moves things), symmetry, quality, frame rate, palette (with the scenes, every so often, or one you pin), look, the pulse and its readout, starting on a random scene, auto-cycle, the song card, Song ID, lyrics, colors from the words, the song library, key colors.
+
+Keyboard: `1` to `9`, `0`, `-` and `=` jump to scenes 1 to 12, hold `Shift` for 13 to 24. `S` lists all the scenes, `←` `→` or `Space` change scene, `A` toggles auto-cycle, `C` shifts the colours, `P` steps the palette, `G` steps goo (off, medium, max), `I` names the song, `[` `]` change the symmetry, `↑` `↓` change sensitivity, `F` fullscreen, `H` hides everything, `?` lists all of this.
 
 Touch: swipe sideways to change scenes, tap to show or hide the controls, double-tap for fullscreen where the browser allows it.
 
@@ -298,7 +308,7 @@ Handy for streaming (OBS browser source), projectors and sharing a look:
 
 | Parameter | Effect |
 |---|---|
-| `?scene=14` | Start on a scene (1 to 23) and skip the source picker |
+| `?scene=singing-sand` | Start on a scene, by name or number (1 to 26), and skip the source picker |
 | `?ui=0` | Clean output: no dock, no toasts, demo beat. Good for OBS |
 | `?auto=0` | Stay on one scene |
 | `?colors=0.45` | Fix the starting palette (0 to 1). Otherwise it is random each visit |
@@ -310,38 +320,40 @@ Handy for streaming (OBS browser source), projectors and sharing a look:
 | `?debug` | Log Song ID's states and clues to the console, expose `window.phosphene` |
 | `?demo` | Skip the source picker and start on the demo beat |
 
-Example: `https://phosphene-viz.vercel.app/?scene=19&ui=0&auto=0&goo=0.7`
+Example: `https://phosphene-viz.vercel.app/?scene=canyon&ui=0&auto=0&goo=0.7`
 
 ## How it works
 
 <p align="center"><img src="docs/images/pipeline.svg" alt="Audio in, analyser, features, scene shader with feedback buffer, display pass" width="100%"></p>
 
 - **Audio in.** Tab audio comes from `getDisplayMedia` (the video track is dropped right away, and the visualizer stays in front instead of Chrome jumping to the shared tab), the mic from `getUserMedia` with echo cancellation, noise suppression and auto gain turned off so the music is not mangled. Files go through a `MediaElementSource`. Live sources are never connected to the speakers, so there is no feedback loop. An `AudioWorklet` tap keeps the last fifteen seconds of raw audio for Song ID.
-- **Textures.** Each frame the scenes get the log spectrum (192 x 1, mip-mapped so a scene can ask for a band's average), chroma (12 x 1, wrapping), the waveform (1024 x 1, auto-gained) and a 256 x 256 history ring: 8.5 seconds of spectrum and features. Vitals also reads a 256 x 64 heartbeat ring.
+- **Textures.** Each frame the scenes get the log spectrum (192 x 1, mip-mapped so a scene can ask for a band's average), chroma (12 x 1, wrapping), the waveform (1024 x 1, auto-gained) and a 256 x 256 history ring: 8.5 seconds of spectrum and features.
 - **Scene programs.** Each scene is its own GLSL ES 3.00 program (shared prelude plus one function plus the feedback pass), compiled on first use and pre-warmed for the next scene. Feedback lives in two ping-ponged half-float render targets. A scene can lower the feedback per pixel to keep part of the picture crisp (the record, the road, the lake) and can read the previous frame, which is how the lake and the wet road get their reflections for one texture fetch.
-- **Overlay passes.** Swarm draws 60,000 additive points and Scope draws its beam as a line strip, both straight into the feedback buffer with positions computed from the vertex id alone.
+- **Simulations** (`src/sim.js`). A scene can own a world that lives between frames, all on the GPU: a field (a grid of cells, for fluids, chemistry and scent trails) and grains (512 x 512 particles whose positions live in a texture). Each step the grains move, mark the field, and the field evolves, a fixed sixty times a second whatever the display does. The world is thrown away when the scene leaves. A device without float render targets skips these scenes.
+- **The figure of the moment** (`src/figures.js`). Twenty-five modes of a vibrating plate in order of pitch. The melody picks one, holds it for at least two beats so the eye can read it, and crosses to the next. Singing Sand and Resonance share it, and so do all the displays of the Mac app.
 - **Display pass.** The frame's mip chain is generated once and read several ways: level 0 for the picture, the middle levels for clarity and bloom, the 1 x 1 top level for auto exposure. Then a lens that breathes with the bar, chromatic aberration that grows with the kick, thin-film iridescence, tone mapping, grain and a vignette.
-- **Resolution.** The canvas stays at display resolution; the feedback buffers scale with the quality setting and per scene (the raymarchers render a little smaller). In Auto the renderer watches the frame time and steps the buffers down or back up. The picture is carried across a change of size, so it never flashes.
+- **Resolution.** The canvas stays at display resolution; the feedback buffers scale with the quality setting and per scene (the raymarchers render a little smaller). In Auto the renderer watches the frame time and steps the buffers down or back up; when a smaller picture is no faster (Low Power Mode holds everything to 30 frames a second) it goes back to a sharp one. The picture runs at sixty frames a second at most, on the website and the Mac alike, so trails last equally long on both. The picture is carried across a change of size, so it never flashes.
 - **Song ID.** `src/songid.js` decides what is playing and when to ask, `src/songid-worker.js` runs the song library (`src/library.js`, stored in IndexedDB) on every second of audio and fingerprints off the main thread with `src/shazam.js`, `api/recognize.js` relays to the recognition service, `api/art.js` relays artwork with CORS headers so its pixels can be read for the palette and uploaded as a texture.
 
 No frameworks and no build. The whole app is `index.html` plus the ES modules in `src/`, and two small serverless functions in `api/`.
 
 ### Performance
 
-GPU time per frame at 1600 x 900 on an M2 Max, v2 against v3 measured back to back (`?debug`, then `phosphene.bench()` in the console):
+GPU time per frame at 2560 x 1600 on an M2 Max (`?debug`, then `phosphene.bench()` in the console). Sixty frames a second allows 16.7 ms.
 
-| Scene | v2 | v3 |
-|---|---|---|
-| Aurora | 4.44 ms | 1.06 ms |
-| Pulsar | 2.15 ms | 0.42 ms |
-| Gyroid Flight | 2.11 ms | 0.80 ms |
-| Canyon | 1.98 ms | 0.57 ms |
-| Scope | 1.77 ms | 0.34 ms |
-| Oil Slick | 1.47 ms | 0.58 ms |
-| Liquid Dream | 1.35 ms | 0.81 ms |
-| All 23, summed | 26.3 ms | 12.4 ms |
+| Scene | GPU time |
+|---|---|
+| Resonance | 0.8 ms |
+| Chladni | 1.0 ms |
+| Ink | 1.0 ms |
+| Living Skin | 1.0 ms |
+| Mycelium | 1.3 ms |
+| Singing Sand | 1.4 ms |
+| Cymatics | 1.8 ms |
+| Event Horizon | 2.1 ms |
+| The heaviest, Aurora | 2.6 ms |
 
-Where it came from: the display pass reads mips instead of 27 taps a pixel; the feedback flow uses noise with an analytic gradient instead of twelve noise lookups; Pulsar only visits the few ridgelines that can reach a pixel; Scope's beam is geometry instead of a 96-segment distance loop; Aurora and Gyroid march fewer, dithered steps into smaller buffers. Vitals and Vinyl do more than before and cost a little more.
+The simulations are cheap because their worlds have a fixed size: more pixels only cost more in the drawing.
 
 ## Run it locally
 
@@ -363,7 +375,7 @@ Deploying is just Vercel: `vercel --prod` from the repo root, no settings needed
 - **Syphon and NDI output** from the Mac app, so VJ tools (Resolume, VDMX, OBS) can take the visuals as a video source.
 - Preset sharing by link, clip recording (canvas capture to video), MIDI and OSC control for live sets, and lyrics-aware moments once the song is named.
 
-Pull requests are welcome. A new scene is one entry in `src/scenes.js`: a name, a blurb, a `vec3 scene(vec2 p)` function and optionally its feedback settings.
+Pull requests are welcome. A new scene is one entry in `src/scenes.js` (or `src/scenes-living.js` if it simulates something): a name, a blurb, a `vec3 scene(vec2 p)` function and optionally its feedback settings, plus its name in `ORDER`.
 
 ## How long it took
 
@@ -371,14 +383,19 @@ v1 was built in one Claude Code session on 25 Oct 2026: 44 minutes from "find or
 
 v2 (eleven new scenes, the rhythmic feature extractor, Song ID with its fingerprinter and serverless relay, the goop feedback, album palettes) was a second session on 5 Nov 2026 with Claude Fable 5.1, from "lets take it to the next level" and "think goop wizard".
 
-v3 (this: the melodic ear and a melody-driven rewrite of every scene, rebuilt Aurora, Pulsar, Vitals, Vinyl, Neon Horizon and Wormhole, palettes, and a renderer about twice as fast) was done on 14 Nov 2026 with Claude Fable 5.2, tuned against a YouTube tab playing live through the dev host.
+v3 (the melodic ear and a melody-driven rewrite of every scene, rebuilt Aurora, Pulsar, Vitals, Vinyl, Neon Horizon and Wormhole, palettes, and a renderer about twice as fast) was done on 14 Nov 2026 with Claude Fable 5.2, tuned against a YouTube tab playing live through the dev host.
+
+v4 (seven new scenes, four of them live simulations, a new running order, six scenes retired, the scene list, and the website and the Mac app brought level) was done on 27 Dec 2026 with Claude Opus 5.6, from "let's take this to the next level" and "make some dope ass ones too".
 
 ## Repository layout
 
-- `index.html` the app shell (welcome screen, dock, settings, monitor readouts)
-- `src/scenes.js` the twenty-five scenes, GLSL plus feedback settings
-- `src/shaders.js` the shared GLSL prelude, feedback, display and overlay passes
-- `src/renderer.js` WebGL2 setup, per-scene programs, textures and the history ring, overlays, mips, adaptive resolution, the benchmark
+- `index.html` the app shell (welcome screen, dock, scene list, settings)
+- `src/scenes.js` the drawn scenes, GLSL plus feedback settings, and the running order
+- `src/scenes-living.js` the v4 scenes, simulated and not
+- `src/sim.js` the simulation layer: fields and grains on the GPU
+- `src/figures.js` the Chladni figure of the moment
+- `src/shaders.js` the shared GLSL prelude, feedback, simulation and display passes
+- `src/renderer.js` WebGL2 setup, per-scene programs, textures and the history ring, mips, adaptive resolution, the benchmark
 - `src/audio.js` sources, analysers, the audio tap, band levels, the demo groove
 - `src/tones.js` the melodic ear: log spectrum, chroma, melody tracking
 - `src/features.js` the rhythmic ear: onsets, tempo, beat phase, bars, drops, key
@@ -389,7 +406,6 @@ v3 (this: the melodic ear and a melody-driven rewrite of every scene, rebuilt Au
 - `src/lyrics.js` the lyrics layer: fetching, timing against the song's position, and the type on screen
 - `src/spectrum.js` a JavaScript spectrum analyser, for audio pushed in by the Mac app
 - `src/palette.js` palette presets and album art to palette
-- `src/ecg.js` the heartbeat waveform and its ring buffer
 - `src/main.js` UI, controls, gestures, URL options and the frame loop
 - `src/styles.css` the interface
 - `api/recognize.js`, `api/art.js` and `api/lyrics.js` the Vercel functions

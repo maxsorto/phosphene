@@ -10,15 +10,14 @@
 //   MEL NOTE MELV MELH       the tracked melody: height, a pulse per note, confidence, colour
 //   KICK SNARE HAT, B M H    drums and band levels;  PH BAR BT  the beat grid
 //
-// Flags: ecg (reads the heartbeat ring), monitor (shows the readouts overlay),
-// overlay (adds a point pass: 'swarm' or 'beam'), art (shows the album cover),
-// res (renders its buffer smaller: heavy raymarchers). Every art scene scales
-// its cover by ARTC, the confidence that the cover is the song playing: 1 while
-// it is known, 0.4 while a change is suspected, 0 otherwise. So all of them
+// Flags: art (shows the album cover), res (renders its buffer smaller: heavy
+// raymarchers), sim (keeps a simulation, see scenes-living.js). Every art scene
+// scales its cover by ARTC, the confidence that the cover is the song playing: 1
+// while it is known, 0.4 while a change is suspected, 0 otherwise. So all of them
 // appear, grey out and clear together.
+import { LIVING } from './scenes-living.js';
 
-export const SCENES = [
-  // ------------------------------------------------------------ 01
+const STILL = [
   { name: 'Fractal Bloom', blurb: 'Kaleidoscopic IFS fractal', glsl: `
 vec3 scene(vec2 p){
   p *= rot(T*.05 + .1*sin(BAR*TAU))*(1.6-.4*B-.2*KICK);
@@ -36,7 +35,7 @@ vec3 scene(vec2 p){
   }
   return c*.38;
 }` },
-  // ------------------------------------------------------------ 02
+
   { name: 'Wormhole', blurb: 'A tunnel where every beat and note is a ring of light racing away', fb: { zoom: .25, keep: .6, melt: .5 }, glsl: `
 vec3 scene(vec2 p){
   p *= rot(T*.08+.4*sin(T*.21)+.15*sin(BAR*TAU));
@@ -59,7 +58,7 @@ vec3 scene(vec2 p){
   c += pal(MELH+C)*.02/(r+.03)*(.3+NOTE+B);              // the far end glows the colour of the note
   return c*smoothstep(0.,.3,r)*(.3+.7*smoothstep(.45,1.5,depth))*.85;   // the mouth of the tunnel stays dim
 }` },
-  // ------------------------------------------------------------ 03
+
   { name: 'Liquid Dream', blurb: 'Marbled oil, each vein a note', fb: { zoom: .3, melt: 1.6, drip: .5 }, glsl: `
 vec3 scene(vec2 p){
   float rr = length(p);
@@ -78,7 +77,7 @@ vec3 scene(vec2 p){
   c *= .35+.65*smoothstep(.3,.7,f);
   return c*.55;
 }` },
-  // ------------------------------------------------------------ 04
+
   { name: 'Spectral Mandala', blurb: 'Every ring is a band of notes, the crown is the scale', glsl: `
 vec3 scene(vec2 p){
   p *= rot(-T*.08);
@@ -101,7 +100,7 @@ vec3 scene(vec2 p){
   c += mix(vec3(1),pal(MELH+C),.5)*NOTE*.0045/(abs(r-.05-MEL*.62)+.004);
   return c*.5;
 }` },
-  // ------------------------------------------------------------ 05
+
   { name: 'Gyroid Flight', blurb: 'Raymarched lattice, lit by the song racing ahead', res: .7, glsl: `
 float gyr(vec3 q){
   q.xy = rot(q.z*(.08+.08*(MEL-.5)*MELV))*q.xy;          // the tune winds the lattice tighter or looser
@@ -134,7 +133,7 @@ vec3 scene(vec2 p){
   }
   return mix(c, c.bgr, DROP*.7);
 }` },
-  // ------------------------------------------------------------ 06
+
   { name: 'Julia Bloom', blurb: 'A Julia set whose shape is the melody', fb: { zoom: .3 }, glsl: `
 vec3 scene(vec2 p){
   p *= rot(T*.03)*(2.5-.35*B-.3*KICK);
@@ -161,35 +160,7 @@ vec3 scene(vec2 p){
   col += pal(tr*2.+C+.5)*.0025/(tr+.01)*(.3+1.2*B+.8*NOTE);
   return col*.7;
 }` },
-  // ------------------------------------------------------------ 07
-  { name: 'Hyperspace', blurb: 'Warp speed: every star listens to one note', fb: { melt: .3 }, glsl: `
-vec3 scene(vec2 p){
-  p *= rot(T*.05+.35*(MEL-.5)*MELV);
-  float ang = atan(p.y,p.x), a = ang/TAU+.5, r = length(p);
-  vec3 c = vec3(0);
-  for(int l=0;l<3;l++){
-    float fl = float(l), n = 90.+fl*60.;
-    float u = a*n + fl*.37, id = floor(u);
-    float h = hash(vec2(id, fl));
-    float z = fract(h*7.1 + Z*(.25+.1*fl)*(.6+h) + DROP*.3);
-    float e = spec(.125+h*.5);
-    float rr = z*z*1.5, len = .015+.05*z+(.3*B+.5*KICK+.5*e)*z*z;
-    float da = abs(fract(u)-.5)/n*TAU*r;
-    float d = max(abs(r-rr)-len, 0.);
-    float st = smoothstep(.0035*(1.+2.*z), 0., da)*smoothstep(.02, 0., d)*z;
-    c += mix(vec3(1), pal(h+C+T*.02), .65)*st*(.6+3.2*e);
-  }
-  // gas streaming past
-  float neb = fbm3(vec2(cos(ang),sin(ang))*1.7 + vec2(log(r+.03)*1.4-Z*.3, T*.03));
-  c += pal(neb*1.4+C+.2)*pow(neb,3.)*.9*smoothstep(.06,.5,r)*(.3+EN);
-  // the core: twelve notes around a ring
-  float ch = chroma((floor(a*12.)+.5)/12.);
-  c += pal(a+C)*smoothstep(.014,.004,abs(r-.11-.02*B))*smoothstep(.5,.35,abs(fract(a*12.)-.5))*(.12+1.6*ch*ch);
-  c += pal(T*.1+C)*.02/(r+.04)*(.3+B+BP*.5);
-  c += pal(C+.5)*smoothstep(.03,0.,abs(r-.2-.6*fract(BT*.5)))*.4*BP;
-  return c;
-}` },
-  // ------------------------------------------------------------ 08
+
   { name: 'Moiré', blurb: 'Op-art rings, tighter as the tune climbs', fb: { zoom: .15, keep: .6, melt: .2 }, glsl: `
 vec3 scene(vec2 p){
   vec2 o1 = .28*vec2(sin(T*.3), cos(T*.23))*(1.+.6*B);
@@ -204,7 +175,7 @@ vec3 scene(vec2 p){
   c += pal(MELH+C)*ink*NOTE*.25;
   return c;
 }` },
-  // ------------------------------------------------------------ 09
+
   { name: 'Neon Horizon', blurb: 'Synthwave road, mountains cut from the song', fb: { zoom: .15, melt: .3 }, glsl: `
 vec3 scene(vec2 p){
   const float hz = -.07;
@@ -250,91 +221,7 @@ vec3 scene(vec2 p){
   }
   return c;
 }` },
-  // ------------------------------------------------------------ 10
-  { name: 'Pulsar', blurb: 'Ridgelines of the spectrum, each a moment further back', fb: { zoom: .15, keep: .5, melt: .25, drip: -.4 }, glsl: `
-float rl(float x, float age){                            // one ridgeline: the spectrum then, bass in the middle
-  float ax = abs(x)/.64, v = sg(.03+.7*ax, age);
-  return (v*v*.6+v*.4)*smoothstep(1.,.72,ax);
-}
-vec3 scene(vec2 p){
-  const float N = 32., Y0 = -.44, DY = .022, A = .18;
-  vec3 c = vec3(0);
-  float dx = 1.5/R.y;
-  bool open = true;
-  if(abs(p.x) < .66){
-    // only the few lines that can reach this pixel, nearest first; the first to cover it hides the rest
-    float i0 = max(0., ceil((p.y-A-Y0)/DY)), i1 = min(N-1., floor((p.y-Y0)/DY+.15));
-    for(int j=0;j<10;j++){
-      float i = i0+float(j); if(i > i1) break;
-      float age = i/N*.42, y = Y0+i*DY;
-      float a = rl(p.x-dx,age), b = rl(p.x,age), e = rl(p.x+dx,age);
-      float lo = y+A*min(b,min(a,e)), hi = y+A*max(b,max(a,e));
-      float d = max(max(lo-p.y, p.y-hi), 0.);
-      float ink = smoothstep(2.4/R.y, .8/R.y, d);
-      if(ink > 0. || p.y < hi){
-        float k = hist(4.,age), n = hist(5.,age);        // kicks and new notes ride back through the stack
-        vec3 lc = mix(vec3(.92), pal(i*.02+C+hist(0.,age)*.7), .4+.5*n);
-        c = lc*ink*(.5+1.4*k+.8*n+.5*B*step(i,.5))*(1.-i/N*.45)*smoothstep(.66,.6,abs(p.x));
-        open = false; break;
-      }
-    }
-  }
-  if(open){
-    // behind the stack: the pulsar itself, two beams sweeping a quarter turn a beat
-    vec2 q = p-vec2(0,.43); float r = length(q), an = atan(q.y,q.x);
-    c += pal(C+.55)*pow(abs(cos(an-BT*PI*.5)),70.)*exp(-r*2.)*(.2+.5*EN);
-    c += mix(vec3(1),pal(MELH+C),.4)*.001/(r*r+.0005)*(.35+1.3*BP);
-    vec2 sp = p*52.; float hs = hash(floor(sp));
-    c += vec3(.8,.9,1.)*smoothstep(.08,0.,length(fract(sp)-.5))*step(.95,hs)*(.2+.6*HAT);
-  }
-  return c;
-}` },
-  // ------------------------------------------------------------ 11
-  { name: 'Vitals', blurb: 'A bedside monitor for the song: pulse, melody, bass, spectrum', ecg: true, monitor: true, fb: { zoom: 0, keep: .5, melt: .35, drip: -.5 }, glsl: `
-vec3 trace(float d, float px, vec3 col){ return col*(smoothstep(2.4*px,.6*px,d)*1.5 + .0035/(d+.004)*.3); }
-vec3 scene(vec2 p){
-  const vec3 G = vec3(.22,1.,.42), CY = vec3(.3,.9,1.), YL = vec3(1.,.85,.25);
-  const float SW = 853., XR = .84;                        // samples in a 4 s sweep; traces use the left 84%
-  float px = 1./R.y;
-  vec2 uv = gl_FragCoord.xy/R;
-  vec2 gp = p*10.; float dg = min(abs(fract(gp.x+.5)-.5), abs(fract(gp.y+.5)-.5))/10.;
-  vec2 gq = p*50.; float dq = min(abs(fract(gq.x+.5)-.5), abs(fract(gq.y+.5)-.5))/50.;
-  vec3 c = G*(.07*smoothstep(1.5*px,0.,dg) + .022*smoothstep(px,0.,dq));
-  c += vec3(.45)*.3*smoothstep(1.5*px,0.,abs(fract(uv.y*4.+.5)-.5)/4.);   // lane dividers
-  if(uv.x > XR){ fbk = .2; return c*.35 + vec3(.45)*.3*smoothstep(1.5/R.x,0.,uv.x-XR); }
-  float u = uv.x/XR, du = 1.5/R.x/XR;
-  float headU = fract(HEAD/SW), age = fract(headU-u);
-  float live = exp(-age*1.1)*smoothstep(1.,.965,age);
-  float a2 = age*.469, da = du*.469;                      // the same moment in the 8.5 s history
-  // I  the pulse: every kick is a heartbeat
-  { float k = HEAD-age*SW, dk = du*SW;
-    float y0 = ecgAt(k-dk), y1 = ecgAt(k), y2 = age < du ? y1 : ecgAt(k+dk);
-    float base = .315, gain = .13+.03*B;
-    float lo = base+gain*min(y1,min(y0,y2)), hi = base+gain*max(y1,max(y0,y2));
-    c += trace(max(max(lo-p.y, p.y-hi), 0.), px, G)*live;
-    vec2 hp = vec2((headU*XR-.5)*R.x/R.y, base+gain*ecgAt(HEAD));
-    c += G*.005/(length(p-hp)+.005)*(.8+B); }
-  // II  the melody: the tune's pitch as a line, broken where there is no clear note
-  { float m0 = hist(0.,a2-da), m1 = hist(0.,a2), m2 = hist(0.,a2+da), cf = smoothstep(.12,.4,hist(1.,a2));
-    float base = .025, gain = .2;
-    float lo = base+gain*min(m1,min(m0,m2)), hi = base+gain*max(m1,max(m0,m2));
-    float d = max(max(lo-p.y, p.y-hi), 0.);
-    c += trace(d, px, mix(CY, pal(m1*1.2+C), .5))*live*cf;
-    c += vec3(1)*hist(5.,a2)*smoothstep(.014,0.,d)*live*cf;            // a spark where each note begins
-    vec2 hp = vec2((headU*XR-.5)*R.x/R.y, base+gain*hist(0.,0.));
-    c += CY*.004/(length(p-hp)+.005)*(.3+MELV+NOTE); }
-  // III  the bass, filled like a pulse oximeter
-  { float v0 = hist(3.,a2-da), v1 = hist(3.,a2), v2 = hist(3.,a2+da);
-    float base = -.235, gain = .2;
-    float lo = base+gain*min(v1,min(v0,v2)), hi = base+gain*max(v1,max(v0,v2));
-    c += trace(max(max(lo-p.y, p.y-hi), 0.), px, YL)*live;
-    c += YL*.13*step(base,p.y)*step(p.y,base+gain*v1)*live; }
-  // IV  the spectrum as a scrolling strip: pitch upward, time along the sweep
-  { float yy = uv.y*4.;
-    if(yy > .06 && yy < .97){ float e = sg(.06+yy*.7, a2); c += pal(yy*.8+C+.2)*e*e*1.7*live; } }
-  return c*(1.+.5*DROP);
-}` },
-  // ------------------------------------------------------------ 12
+
   { name: 'Vinyl', blurb: 'A record seen from a drifting angle, the song rippling out through its grooves', art: true, fb: { zoom: .25, keep: .8, melt: .5 }, glsl: `
 vec3 scene(vec2 p){
   const float R0 = .46, L = .15;
@@ -395,7 +282,7 @@ vec3 scene(vec2 p){
   if(arm < .03 || length(q-pv) < .05) fbk = .3;
   return c;
 }` },
-  // ------------------------------------------------------------ 13
+
   { name: 'Aurora', blurb: 'Curtains of light over a still lake, brightest where the notes are', res: .8, fb: { zoom: .15, melt: .6, drip: -.3, keep: .9 }, glsl: `
 float veil(vec2 q, float t){                              // thin wandering curtains, seen from below
   q = rot(1.15)*q;                                        // they sweep across the sky, a little toward you
@@ -429,7 +316,7 @@ vec3 scene(vec2 p){
   float shore = hz+.01+.02*noise(vec2(p.x*6.,3.))+.012*noise(vec2(p.x*23.,7.));
   return c*smoothstep(shore-.002, shore+.004, p.y);
 }` },
-  // ------------------------------------------------------------ 14
+
   { name: 'Goop', blurb: 'Gooey blobs that drip and merge, one for each octave of the song', fb: { zoom: .1, melt: 2, drip: 1.2, keep: .9 }, glsl: `
 vec3 scene(vec2 p){
   float d = 0., w = 0.;
@@ -454,7 +341,7 @@ vec3 scene(vec2 p){
   c += vec3(1)*iso*smoothstep(1.,1.6,d)*pow(max(0.,1.-length(gl)*1.6),3.)*.25;
   return c*.9;
 }` },
-  // ------------------------------------------------------------ 15
+
   { name: 'Oracle', blurb: 'An all-seeing eye that follows the melody, the cover in its iris', art: true, fb: { zoom: .3, melt: .8 }, glsl: `
 vec3 eye(vec2 p, float s, vec2 look){
   p /= s;
@@ -485,7 +372,7 @@ vec3 scene(vec2 p){
   c += eye(q*rot(T*.2), .22, look)*.8*step(.52,length(p));
   return c;
 }` },
-  // ------------------------------------------------------------ 16
+
   { name: 'Sigil', blurb: 'Rune rings turning at the tempo, the outer one spelling the scale', fb: { zoom: .5, melt: .4 }, glsl: `
 vec3 scene(vec2 p){
   p *= rot(T*.04 + .25*sin(BAR*TAU)) * (1.05 - .08*KICK);
@@ -512,7 +399,7 @@ vec3 scene(vec2 p){
   c += pal(MELH*.4+C+.3)*.004/(abs(r*cos(mod(a+PI/3.,TAU/3.)-PI/3.)-.08)+.006)*(.5+B+BP+NOTE);
   return c*(.7+.5*EN);
 }` },
-  // ------------------------------------------------------------ 17
+
   { name: 'Oil Slick', blurb: 'Thin-film rainbows that slide with the tune', fb: { zoom: .1, melt: 1.8, keep: .9 }, glsl: `
 vec3 scene(vec2 p){
   float t = T*.1;
@@ -534,15 +421,17 @@ vec3 scene(vec2 p){
   c *= .55 + .45*smoothstep(.1,.5,h);
   return c*.6;
 }` },
-  // ------------------------------------------------------------ 18
-  { name: 'Chladni', blurb: 'Sand on a singing plate: the melody picks the pattern', fb: { zoom: .1, melt: .5, keep: .7 }, glsl: `
+
+  { name: 'Chladni', blurb: 'Sand on a singing plate: the melody picks the pattern', split: .4, fb: { zoom: .1, melt: .5, keep: .7 }, glsl: `
+vec3 lit(vec3 c){ float l = dot(c, vec3(.3,.5,.2)); return (c + .06)*max(1., .42/(l + .06)); }   // the palette's dark stretches never put the sand out
 vec3 scene(vec2 p){
   vec2 q = p*rot(T*.03)*1.25;
   float mm = 2. + 6.*MEL, nn = 1.5 + 3.5*M + 1.5*sin(T*.1+BAR*TAU*.5);
   float ch = cos(mm*PI*q.x)*cos(nn*PI*q.y) - cos(nn*PI*q.x)*cos(mm*PI*q.y);
   float sand = smoothstep(.1,.0,abs(ch))*(.6+.6*EN);
   float grain = noise(p*180.+T*(1.+10.*KICK+6.*NOTE));
-  vec3 c = pal(ch*.4+C+T*.02)*sand*(.5+.8*grain);
+  vec3 c = lit(pal(ch*.4+C+T*.02+.22*length(q)))*sand*(.6+.8*grain);
+  c += lit(pal(C+.45+.3*ch+T*.02))*smoothstep(.5,2.,abs(ch))*(.03+.16*B+.1*NOTE);         // the plate glows where it is moving most
   c += pal(C+.5)*.02/(abs(ch)+.08)*B*(1.-sand);
   c += vec3(1)*sand*smoothstep(.6,.9,grain)*(KICK+.6*NOTE);
   float edge = max(abs(q.x),abs(q.y));
@@ -550,7 +439,7 @@ vec3 scene(vec2 p){
   c += pal(C+.2)*.003/(abs(edge-.95)+.004)*(.3+SNARE);
   return c*.9;
 }` },
-  // ------------------------------------------------------------ 19
+
   { name: 'Canyon', blurb: 'Flying over a terrain made of the song', res: .85, fb: { zoom: .2, melt: .2, keep: .6 }, glsl: `
 float hmap(vec2 xz){ float x = min(abs(xz.x)*.3,1.); return (2.1-1.1*x)*sg(.05+x*.62, fract(xz.y*.025))*smoothstep(0.,.5,abs(xz.x)) + .2*noise(xz*.8); }
 vec3 scene(vec2 p){
@@ -578,50 +467,7 @@ vec3 scene(vec2 p){
   c += pal(MELH*.3+C+.1)*smoothstep(.12,.0,length(rd.xy-vec2(0.,.12)))*(.3+.4*BP+.5*NOTE)*(hit?0.:1.);
   return c;
 }` },
-  // ------------------------------------------------------------ 20
-  { name: 'Sonar', blurb: 'A radar sweep of the song: out from the centre is up the scale', fb: { zoom: 0, keep: .5, melt: .2 }, glsl: `
-vec3 scene(vec2 p){
-  float r = length(p), a = atan(p.y,p.x)/TAU+.5;
-  float sweep = (SGH+SGF)/256.;
-  float age = fract(sweep - a);
-  float e = sg(.04+r*.95, age);
-  vec3 c = pal(r*1.2 + C + age*.15)*e*e*2.6*(1.-age*.6);
-  c += vec3(1)*smoothstep(.8,1.,e)*.45*(1.-age);
-  c += pal(C+.3)*smoothstep(.012,0.,abs(fract(a - sweep + .5)-.5))*(.5+B+BP)*smoothstep(.9,.1,r);
-  c += pal(C+.3)*exp(-age*18.)*.35*e;
-  float rings = .0015/(abs(fract(r*5.)-.5)/5.+.004);
-  c += vec3(.35,.9,.6)*rings*.12;
-  c += pal(C)*.003/(abs(r-.45-.04*KICK)+.004)*.5;
-  c += vec3(.35,.9,.6)*.002/(abs(fract(a*8.)-.5)/8.+.004)*.03*step(.1,r);
-  c += mix(vec3(1),pal(MELH+C),.6)*NOTE*.003/(abs(r-(MELX-.04)/.95)+.004)*exp(-age*6.);   // the note just played rings at its radius
-  return c*smoothstep(.95,.7,r);
-}` },
-  // ------------------------------------------------------------ 21
-  { name: 'Scope', blurb: 'Oscilloscope beam, a ring of the waveform, twelve lamps for the notes', overlay: 'beam', fb: { zoom: .05, keep: .6, melt: .3 }, glsl: `
-vec3 scene(vec2 p){
-  vec3 c = vec3(0);
-  const vec3 PH0 = vec3(.4,1.,.55);
-  vec2 gq = p*8.;
-  float dg = min(abs(fract(gq.x+.5)-.5), abs(fract(gq.y+.5)-.5))/8.;
-  c += PH0*.06*smoothstep(1.5/R.y,0.,dg);
-  // the waveform wrapped around a ring, in the palette colour
-  float r = length(p), a = atan(p.y,p.x)/TAU+.5;
-  float w = wave(a + fract(T*.1));
-  float d = abs(r - .46 - .16*w*(1.+B));
-  c += pal(a+C+MELH*.2)*(.004/(d+.004))*(.5+H)*smoothstep(.2,.3,r);
-  // twelve lamps around the dial, one per note
-  float seg12 = floor(a*12.), ch = chroma((seg12+.5)/12.);
-  c += pal(seg12/12.+C)*smoothstep(.014,.005,abs(r-.66))*smoothstep(.36,.22,abs(fract(a*12.)-.5))*(.08+1.6*ch*ch);
-  c += pal(C+.5)*.0015/(abs(r-.72-.02*KICK)+.003)*(.3+B);
-  return c;
-}` },
-  // ------------------------------------------------------------ 22
-  { name: 'Swarm', blurb: 'Sixty thousand particles on a strange attractor, each tuned to a note', overlay: 'swarm', fb: { zoom: .4, melt: 1.2, swirl: 1.5 }, glsl: `
-vec3 scene(vec2 p){
-  float r = length(p);
-  return pal(r+C+T*.02)*.015/(r+.1)*(.5+B) + pal(C+.5)*.02*fbm3(p*2.+T*.05)*(1.+KICK+NOTE);
-}` },
-  // ------------------------------------------------------------ 23
+
   { name: 'Crystal', blurb: 'Voronoi cells, each lit by its own note', fb: { zoom: .2, melt: .5, keep: .7 }, glsl: `
 vec3 scene(vec2 p){
   vec2 q = p*4.*rot(T*.02);
@@ -644,7 +490,7 @@ vec3 scene(vec2 p){
   c += vec3(1)*NOTE*smoothstep(.07,0.,abs(h-MEL))*smoothstep(0.,.1,edge)*.9;   // the melody's own cells flash
   return c*.8;
 }` },
-  // ------------------------------------------------------------ 24
+
   { name: 'Julia Bloom V2', blurb: 'Julia Bloom that comes apart and rejoins as something new every time', res: .7, fb: { zoom: .3 }, glsl: `
 // The shape the pieces rejoin as, drawn at random for each cycle.
 void jshape(float k, out float n, out float sg, out float mir, out float fo, out float ro){
@@ -702,7 +548,7 @@ vec3 scene(vec2 p){
   col += pal(tr*2.+C+.5)*.0025/(tr+.01)*(.3+1.2*B+.8*NOTE);
   return col*.7;
 }` },
-  // ------------------------------------------------------------ 25
+
   // Made for music you work to: nothing here answers the beat. Light pools and drifts on dark water,
   // and the tune only tints it. It is the scene the calm looks (Focus, Relax, Meditate, Sleep) open on.
   { name: 'Stillwater', blurb: 'Light pooling on dark water. Made for music you work to', fb: { zoom: .04, swirl: .15, melt: 1.1, keep: .93 }, glsl: `
@@ -722,3 +568,13 @@ vec3 scene(vec2 p){
   return c*1.45;
 }` },
 ];
+
+// The running order. The apps show, number and cycle the scenes in this order; one that is not here is not shown.
+const ORDER = [
+  'Chladni', 'Liquid Dream', 'Julia Bloom', 'Moiré', 'Neon Horizon', 'Oil Slick',
+  'Singing Sand', 'Cymatics', 'Resonance', 'Ink', 'Mycelium', 'Event Horizon',
+  'Living Skin', 'Fractal Bloom', 'Goop', 'Oracle', 'Sigil', 'Spectral Mandala',
+  'Julia Bloom V2', 'Canyon', 'Gyroid Flight', 'Wormhole', 'Crystal', 'Vinyl',
+  'Aurora', 'Stillwater',
+];
+export const SCENES = ORDER.map(name => STILL.concat(LIVING).find(s => s.name === name));

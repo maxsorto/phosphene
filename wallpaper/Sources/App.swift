@@ -33,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// The palette setting: a pinned palette's index, -1 to change with the scenes, -2 to change every so often.
     private var paletteMode: Int { testPaletteMode ?? defaults.integer(forKey: "palette") }
     private var menuShot: String?, menuShotAfter = 10.0   // self-test: open the menu and save pictures of the app's own windows into this folder
+    private var testSceneName = "", librarySongs = 0
     private var testScene: Int?                          // self-test: start on this scene instead of a random one
     private var testSkips = 0                            // self-test: press the skip button this many times
     // Screen saver: after this long without input the picture takes over every screen until the next key or move.
@@ -71,8 +72,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ note: Notification) {
         defaults.register(defaults: [
-            "enabled": true, "source": "system", "sourceName": "", "auto": true, "scene": 0, "palette": -1,
+            "enabled": true, "source": "system", "sourceName": "", "auto": true, "scene": 0, "sceneName": "", "palette": -1,
             "opacity": 1.0, "goo": 0.5, "melody": 1.0, "fps": 60, "allDisplays": true, "songId": true, "lyrics": true, "words": true, "card": false, "stayOn": false, "randomStart": true, "skipButton": true, "saverAfter": 180, "saverAwake": true, "look": "auto", "pulse": true, "readout": false, "pulseLog": false,
+            "sensitivity": 1.0, "trails": 0.4, "symmetry": 8, "quality": "auto", "keycolors": true,
         ])
         var args = Array(CommandLine.arguments.dropFirst())
         while !args.isEmpty {
@@ -92,7 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             else if a == "--test-saver-for", !args.isEmpty { testSaverFor = Double(args.removeFirst()) ?? 8 }
             else if a == "--test-look", !args.isEmpty { testLook = args.removeFirst() }
             else if a == "--test-readout" { testReadout = true }
-            else if a == "--test-scene", !args.isEmpty { testScene = Int(args.removeFirst()) }
+            else if a == "--test-scene", !args.isEmpty { testSceneName = args.removeFirst(); testScene = Int(testSceneName) }
             else if a == "--test-palette-every", !args.isEmpty { testPaletteEvery = Double(args.removeFirst()) ?? 0 }
             else if a == "--test-audio", !args.isEmpty { testAudio = Self.decode(args.removeFirst(), rate: &testRate); testEnd = testAudio.count }
             else if a == "--test-seconds", !args.isEmpty { testEnd = min(testAudio.count, Int((Double(args.removeFirst()) ?? 10) * testRate)) }
@@ -210,7 +212,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let primary = view === leader
         switch msg["type"] as? String {
         case "ready":
-            if sceneNames.isEmpty { sceneNames = msg["scenes"] as? [String] ?? []; paletteNames = msg["palettes"] as? [String] ?? [] }
+            if sceneNames.isEmpty { sceneNames = msg["scenes"] as? [String] ?? []; paletteNames = msg["palettes"] as? [String] ?? []; findScene() }
             randomStartIfDue()
             lastLeader = nil; updateRoles()                              // (re)assign who leads, which applies every view's settings
             if mode == .awake || (enabled && stayOn) { mode = .awake; view.show(); view.js("phospheneHost.wake(2)") }
@@ -218,7 +220,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard primary, view.ready, let i = msg["index"] as? Int else { return }
             scene = i
             stepLabel?.stringValue = sceneTitle(i)
-            if !defaults.bool(forKey: "auto"), lookNowName == "music" { defaults.set(i, forKey: "scene") }   // a calm look's own scene is not the one you chose
+            if !defaults.bool(forKey: "auto"), lookNowName == "music" { keepScene(i) }   // a calm look's own scene is not the one you chose
+        case "library":
+            if primary { librarySongs = msg["songs"] as? Int ?? 0 }
         case "palette":
             guard primary, view.ready, let i = msg["index"] as? Int else { return }
             paletteNow = i
@@ -246,8 +250,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func applySettings(_ view: WallpaperView) {
         let primary = view === leader, d = defaults
         var js = ""
-        for key in ["opacity", "goo", "melody"] { js += "phospheneHost.set('\(key)', \(d.double(forKey: key)));" }
+        for key in ["opacity", "goo", "melody", "sensitivity", "trails"] { js += "phospheneHost.set('\(key)', \(d.double(forKey: key)));" }
         js += "phospheneHost.set('fps', \(d.integer(forKey: "fps")));"
+        js += "phospheneHost.set('quality', '\(d.string(forKey: "quality") ?? "auto")');phospheneHost.set('keycolors', \(d.bool(forKey: "keycolors")));"
+        if primary { js += "phospheneHost.set('symmetry', \(d.integer(forKey: "symmetry")));" }
         js += "phospheneHost.set('follower', \(!primary));"
         js += "phospheneHost.set('songid', \(primary && d.bool(forKey: "songId")));"
         js += "phospheneHost.set('lyrics', \(lyricsWanted));"            // every display: the others show the line the leader shows
@@ -259,7 +265,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if statusFile != nil { js += "phospheneHost.set('meter', true);" }
         js += Self.insetsCall(view)
         js += "phospheneHost.setAuto(\(primary && d.bool(forKey: "auto")));"
-        if !d.bool(forKey: "auto") { js += "phospheneHost.setScene(\(d.integer(forKey: "scene")));" } else if !primary { js += "phospheneHost.setScene(\(scene));" }
+        if !d.bool(forKey: "auto") { js += "phospheneHost.setScene(\(testScene ?? d.integer(forKey: "scene")));" } else if !primary { js += "phospheneHost.setScene(\(scene));" }
         if testPaletteEvery > 0 { js += "phospheneHost.set('paletteEvery', \(testPaletteEvery));" }
         js += "phospheneHost.setPalette(\(paletteMode));"
         view.js(js)
@@ -360,6 +366,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for v in views where v.ready && v.visible && !screensAsleep { v.js(call) }
     }
 
+    /// The chosen scene is kept by name, because an update may change the running order.
+    private func keepScene(_ i: Int) {
+        defaults.set(i, forKey: "scene")
+        if sceneNames.indices.contains(i) { defaults.set(sceneNames[i], forKey: "sceneName") }
+    }
+    private func findScene() {
+        // up to version 1.1 only the number was kept, in this order
+        let old = ["Fractal Bloom", "Wormhole", "Liquid Dream", "Spectral Mandala", "Gyroid Flight", "Julia Bloom", "Hyperspace", "Moiré", "Neon Horizon", "Pulsar", "Vitals", "Vinyl", "Aurora", "Goop", "Oracle", "Sigil", "Oil Slick", "Chladni", "Canyon", "Sonar", "Scope", "Swarm", "Crystal", "Julia Bloom V2", "Stillwater"]
+        var name = defaults.string(forKey: "sceneName") ?? ""
+        if name.isEmpty, defaults.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?["scene"] != nil {
+            let i = defaults.integer(forKey: "scene"); if old.indices.contains(i) { name = old[i] }
+        }
+        scene = sceneNames.firstIndex(of: name) ?? 0; keepScene(scene)
+        if testScene == nil, let i = sceneNames.firstIndex(of: testSceneName) { testScene = i }
+    }
+
     /// Each time music starts, begin on a different scene and palette (unless that is switched off in the menu).
     private func randomStartIfDue() {
         guard pendingRandom, !sceneNames.isEmpty, !paletteNames.isEmpty else { return }
@@ -370,7 +392,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var s = Int.random(in: 0..<sceneNames.count), p = Int.random(in: 0..<paletteNames.count)
         if sceneNames.count > 1 { while s == scene { s = Int.random(in: 0..<sceneNames.count) } }
         if paletteNames.count > 1 { while p == paletteMode { p = Int.random(in: 0..<paletteNames.count) } }
-        scene = s; defaults.set(s, forKey: "scene")
+        scene = s; keepScene(s)
         leader?.js("phospheneHost.start(\(s))")
         if paletteMode < 0 { leader?.js("phospheneHost.showPreset(\(p))") }       // palettes rotate: just start somewhere new
         else { defaults.set(p, forKey: "palette"); views.forEach { $0.js("phospheneHost.setPalette(\(p))") } }
@@ -534,6 +556,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(palettes, "Change with the scenes", #selector(pickPalette(_:)), on: paletteMode == -1, represented: -1)
         add(palettes, "Change every so often", #selector(pickPalette(_:)), on: paletteMode == -2, represented: -2)
         palettes.addItem(.separator())
+        add(palettes, "Shift the colours", #selector(shiftColours))
+        add(palettes, "Follow the musical key", #selector(toggle(_:)), on: d.bool(forKey: "keycolors"), key: "keycolors")
+        palettes.addItem(.separator())
         for (i, name) in paletteNames.enumerated() { add(palettes, name, #selector(pickPalette(_:)), on: paletteMode == i, represented: i) }
 
         let looks = submenu(menu, "Look")
@@ -553,6 +578,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(slider("Opacity", key: "opacity", min: 0.25, max: 1))
         menu.addItem(slider("Goo", key: "goo", min: 0, max: 1))
         menu.addItem(slider("Melody", key: "melody", min: 0, max: 2))
+        menu.addItem(slider("Trails", key: "trails", min: 0, max: 1))
+        menu.addItem(slider("Sensitivity", key: "sensitivity", min: 0.3, max: 3))
         menu.addItem(.separator())
 
         let saver = submenu(menu, "Screen saver")
@@ -568,14 +595,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(silence, "Keep drifting slowly", #selector(pickStay(_:)), on: d.bool(forKey: "stayOn"), represented: true)
         let rate = submenu(menu, "Frame rate")
         for fps in [60, 30] { add(rate, "\(fps) frames a second", #selector(pickFps(_:)), on: d.integer(forKey: "fps") == fps, represented: fps) }
+        let quality = submenu(menu, "Quality")
+        for (id, title) in [("auto", "Auto: as sharp as this Mac can keep smooth"), ("low", "Low"), ("medium", "Medium"), ("high", "High")] {
+            add(quality, title, #selector(pickQuality(_:)), on: (d.string(forKey: "quality") ?? "auto") == id, represented: id)
+        }
+        let symmetry = submenu(menu, "Symmetry")
+        for k in stride(from: 2, through: 16, by: 2) { add(symmetry, "\(k) ways", #selector(pickSymmetry(_:)), on: d.integer(forKey: "symmetry") == k, represented: k) }
         let displays = submenu(menu, "Displays")
         add(displays, "All displays", #selector(pickDisplays(_:)), on: d.bool(forKey: "allDisplays"), represented: true)
         add(displays, "Main display only", #selector(pickDisplays(_:)), on: !d.bool(forKey: "allDisplays"), represented: false)
         add(menu, "Show the skip button in the menu bar", #selector(toggle(_:)), on: d.bool(forKey: "skipButton"), key: "skipButton")
         add(menu, "Start on a random scene and palette", #selector(toggle(_:)), on: d.bool(forKey: "randomStart"), key: "randomStart")
-        add(menu, "Name the song (Song ID)", #selector(toggle(_:)), on: d.bool(forKey: "songId"), key: "songId")
+        let songs = submenu(menu, "Songs")
+        add(songs, "Name the song (Song ID)", #selector(toggle(_:)), on: d.bool(forKey: "songId"), key: "songId")
+        add(songs, "Name this song now", #selector(identifyNow), enabled: d.bool(forKey: "songId") && mode == .awake)
+        add(songs, "Show the song on the desktop", #selector(toggle(_:)), on: d.bool(forKey: "card"), key: "card")
+        songs.addItem(.separator())
+        add(songs, librarySongs == 0 ? "Song library: empty so far" : "Song library: \(librarySongs) known by ear", enabled: false)
+        add(songs, "Forget the song library", #selector(forgetLibrary), enabled: librarySongs > 0)
         add(menu, "Show lyrics", #selector(toggle(_:)), on: lyricsWanted, enabled: d.bool(forKey: "songId"), key: "lyrics")
-        add(menu, "Show the song on the desktop", #selector(toggle(_:)), on: d.bool(forKey: "card"), key: "card")
         add(menu, "Open at login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
         if enabled, source != "off", !everLoud { add(menu, "Never reacts? Check audio permission…", #selector(openPermission)) }
         menu.addItem(.separator())
@@ -601,9 +639,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func slider(_ title: String, key: String, min: Double, max: Double) -> NSMenuItem {
         let item = NSMenuItem(), view = NSView(frame: NSRect(x: 0, y: 0, width: 250, height: 28))
         let label = NSTextField(labelWithString: title)
-        label.frame = NSRect(x: 14, y: 5, width: 64, height: 18); label.font = .menuFont(ofSize: 0)
+        label.frame = NSRect(x: 14, y: 5, width: 74, height: 18); label.font = .menuFont(ofSize: 0)
         let s = NSSlider(value: defaults.double(forKey: key), minValue: min, maxValue: max, target: self, action: #selector(sliderMoved(_:)))
-        s.frame = NSRect(x: 82, y: 3, width: 154, height: 22); s.isContinuous = true; s.identifier = NSUserInterfaceItemIdentifier(key)
+        s.frame = NSRect(x: 92, y: 3, width: 144, height: 22); s.isContinuous = true; s.identifier = NSUserInterfaceItemIdentifier(key)
         view.addSubview(label); view.addSubview(s); item.view = view
         return item
     }
@@ -615,12 +653,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let on = !defaults.bool(forKey: key); defaults.set(on, forKey: key)
         switch key {
         case "enabled": if on { startAudio() } else { finishSleep(); startAudio() }
-        case "auto": leader?.js("phospheneHost.setAuto(\(on))"); if !on { defaults.set(scene, forKey: "scene") }
+        case "auto": leader?.js("phospheneHost.setAuto(\(on))"); if !on { keepScene(scene) }
         case "songId": leader?.js("phospheneHost.set('songid', \(on))"); views.forEach { $0.js("phospheneHost.set('lyrics', \(lyricsWanted))") }
         case "lyrics": views.forEach { $0.js("phospheneHost.set('lyrics', \(lyricsWanted))") }
         case "words": views.forEach { $0.js("phospheneHost.set('words', \(on))") }
         case "skipButton": updateSkipItem()
         case "pulse", "readout": views.forEach { $0.js("phospheneHost.set('\(key)', \(on))") }
+        case "keycolors": views.forEach { $0.js("phospheneHost.set('keycolors', \(on))") }
         case "card": views.forEach { $0.js("phospheneHost.set('card', \(on))") }
         default: break
         }
@@ -633,7 +672,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc private func pickScene(_ item: NSMenuItem) {
         guard let i = item.representedObject as? Int else { return }
-        defaults.set(false, forKey: "auto"); defaults.set(i, forKey: "scene"); scene = i
+        defaults.set(false, forKey: "auto"); keepScene(i); scene = i
         leader?.js("phospheneHost.setAuto(false)")
         views.forEach { $0.js("phospheneHost.setScene(\(i))") }
         announceScene()
@@ -650,7 +689,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !sceneNames.isEmpty else { return }
         let n = sceneNames.count
         scene = ((scene + dir) % n + n) % n
-        if !defaults.bool(forKey: "auto") { defaults.set(scene, forKey: "scene") }
+        if !defaults.bool(forKey: "auto") { keepScene(scene) }
         leader?.js("phospheneHost.go(\(scene))")
         announceScene()
     }
@@ -717,6 +756,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         views.forEach { $0.js("phospheneHost.setPalette(\(i), true)") }
         if i >= 0 { paletteNow = i; announce(paletteTitle(i)) }
     }
+    @objc private func shiftColours() { leader?.js("phospheneHost.shift()") }
+    @objc private func identifyNow() { leader?.js("phospheneHost.identify()") }
+    @objc private func forgetLibrary() {
+        let ask = NSAlert()
+        ask.messageText = "Forget the song library?"
+        ask.informativeText = "The \(librarySongs) songs this Mac knows by ear will be learned again as they play."
+        ask.addButton(withTitle: "Forget"); ask.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        if ask.runModal() == .alertFirstButtonReturn { leader?.js("phospheneHost.forgetLibrary()") }
+    }
+    @objc private func pickQuality(_ item: NSMenuItem) {
+        guard let id = item.representedObject as? String else { return }
+        defaults.set(id, forKey: "quality"); views.forEach { $0.js("phospheneHost.set('quality', '\(id)')") }
+    }
+    @objc private func pickSymmetry(_ item: NSMenuItem) {
+        guard let k = item.representedObject as? Int else { return }
+        defaults.set(k, forKey: "symmetry"); leader?.js("phospheneHost.set('symmetry', \(k))")
+    }
     @objc private func pickLook(_ item: NSMenuItem) {
         guard let id = item.representedObject as? String else { return }
         defaults.set(id, forKey: "look")
@@ -754,6 +811,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Opens the menu, saves pictures of this app's own windows (an app may always capture itself), and closes it.
     private func shootMenu() {
         guard let dir = menuShot else { return }
+        var lines: [String] = []                               // the menu as text too, for when something else is on the screen
+        func list(_ m: NSMenu, _ depth: Int) {
+            for i in m.items {
+                let words = i.view.map { $0.subviews.compactMap { ($0 as? NSTextField)?.stringValue }.joined(separator: " ") } ?? i.title
+                lines.append(String(repeating: "    ", count: depth) + (i.isSeparatorItem ? "--" : words) + (i.state == .on ? "  [on]" : "") + (i.isEnabled ? "" : "  (off)"))
+                if let s = i.submenu { list(s, depth + 1) }
+            }
+        }
+        menu.delegate?.menuNeedsUpdate?(menu); list(menu, 0)
+        try? lines.joined(separator: "\n").write(toFile: dir + "/menu.txt", atomically: true, encoding: .utf8)
         let t = Timer(timeInterval: 1.5, repeats: false) { [weak self] _ in
             self?.captureOwnWindows(to: dir)
             self?.menu.cancelTracking()

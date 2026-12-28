@@ -20,22 +20,32 @@ in vec2 a; void main(){ gl_Position = vec4(a,0.,1.); }`;
 //   HASART art texture loaded  ARTC confidence the art is the song playing (0..1)  ARM tonearm down (music playing, not mid-check)
 // Samplers and the helpers that read them:
 //   P previous frame   F log spectrum -> spec(x)   CH chroma -> chroma(x)   W waveform -> wave(x)
-//   SG history ring -> sg(x, age) and hist(i, age)   ECG heartbeat ring -> ecgAt(k)   ART album art
+//   SG history ring -> sg(x, age) and hist(i, age)   ART album art
+//   S  the scene's own simulated field   GR its grains (see sim.js)
+//   FIG FIGX FIGN the Chladni figure of the moment (figures.js): read it with plate(q)   SR the field's size in cells
 const UNIFORMS = `
 uniform vec2 R; uniform float T,B,M,H,BEAT,K,Z,C,TR;
-uniform float KICK,SNARE,HAT,PH,BAR,BT,BPM,EN,DROP,BP,GOO,IRID,SGH,SGF,HEAD,HASART,ARTC,ARM,SP;
+uniform float KICK,SNARE,HAT,PH,BAR,BT,BPM,EN,DROP,BP,GOO,IRID,SGH,SGF,HASART,ARTC,ARM,SP;
 uniform float MEL,NOTE,MELV,MELH,TONE;
 uniform vec3 PA,PB,PF,PD;
+uniform vec4 FIG; uniform float FIGX,FIGN; uniform vec2 SR;
 #define TAU 6.28318530718
 #define PI 3.14159265359
 vec3 pal(float t){ return PA + PB*cos(TAU*(PF*t + PD)); }
 float hash1(float n){ return fract(sin(n)*43758.5453); }
+// a square plate ringing at one of its resonances: 0 along the lines that stay still. q runs -1..1 across it
+float mode(vec2 q, vec2 mn){ vec2 a=(q.x+1.)*.5*PI*mn, b=(q.y+1.)*.5*PI*mn; return cos(a.x)*cos(b.y)+sign(mn.y)*cos(a.y)*cos(b.x); }
+float plate(vec2 q){ return FIGX>=1. ? mode(q,FIG.zw) : mix(mode(q,FIG.xy), mode(q,FIG.zw), FIGX); }   // the figure of the moment, crossing to the next
+// a camera circling a table at the origin: a from above (0) to level (1.5), z round it, l lens, d distance
+void orbit(float a, float z, float d, out vec3 ro, out vec3 rt, out vec3 up, out vec3 fw){
+  ro = d*vec3(sin(z)*sin(a), cos(a), -cos(z)*sin(a)); fw = -normalize(ro);
+  rt = vec3(cos(z),0.,sin(z)); up = cross(fw,rt); }
 `;
 
 export const COMMON = `#version 300 es
 precision highp float;
 ${UNIFORMS}
-uniform sampler2D P, F, ECG, W, SG, ART, CH;
+uniform sampler2D P, F, W, SG, ART, CH, S, GR;
 out vec4 o;
 mat2 rot(float a){ float c=cos(a),s=sin(a); return mat2(c,-s,s,c); }
 float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
@@ -62,13 +72,6 @@ float sgRow(float age){ return (SGH-.5+SGF-age*255.)/256.; }
 float sg(float x,float age){ return texture(SG,vec2((clamp(x,0.,1.)*191.+.5)/256., sgRow(age))).r; }
 // feature history: 0 melody pitch, 1 its confidence, 2 energy, 3 bass, 4 kick, 5 note-ons, 6 mids, 7 highs
 float hist(float i,float age){ return texture(SG,vec2((224.5+i)/256., sgRow(age))).r; }
-float ecgAt(float k){                  // linear read from the 256 x 64 heartbeat ring buffer
-  k = mod(k, 16384.);
-  float k0 = floor(k), k1 = mod(k0+1., 16384.);
-  float a = texelFetch(ECG, ivec2(int(mod(k0,256.)), int(k0/256.)), 0).r;
-  float b = texelFetch(ECG, ivec2(int(mod(k1,256.)), int(k1/256.)), 0).r;
-  return mix(a, b, k-k0);
-}
 vec3 hue(vec3 c,float a){ const vec3 k=vec3(.57735); float ca=cos(a); return c*ca+cross(k,c)*sin(a)+k*dot(k,c)*(1.-ca); }
 float pulse(float w){ return exp(-PH*w); }          // a punch on every predicted beat
 float seg(vec2 p, vec2 a, vec2 b){ vec2 pa=p-a, ba=b-a; float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.); return length(pa-ba*h); }
@@ -99,6 +102,7 @@ void main(){
 }`;
 
 export function sceneSource(s) {
+  if (s.full) return COMMON + s.glsl;                       // a scene that looks after its own trails
   const fb = Object.assign({ zoom: 1, swirl: 1, melt: 1, keep: 1, drip: 0 }, s.fb);
   const consts = `const float FB_ZOOM=${f(fb.zoom)}, FB_SWIRL=${f(fb.swirl)}, FB_MELT=${f(fb.melt)}, FB_KEEP=${f(fb.keep)}, FB_DRIP=${f(fb.drip)};\n`;
   return COMMON + consts + s.glsl + FEEDBACK;
@@ -120,12 +124,12 @@ const f = n => Number(n).toFixed(3);
 // drawn instead and pushed around as it gives way, so it seems to liquefy.
 export const DISPLAY_FS = COMMON + `
 uniform sampler2D BG; uniform float BGA, BGM; uniform vec2 BGS;
-uniform float LG, LS, LE, LW, LR, MODP, MODA;
+uniform float SPLIT, LG, LS, LE, LW, LR, MODP, MODA;
 void main(){
   vec2 uv = gl_FragCoord.xy/R;
   vec2 cc = uv-.5; float r2 = dot(cc,cc);
   uv = .5 + cc*(1. + .025*r2*(.5+.5*sin(BAR*TAU))*LR - .02*r2*DROP);   // the lens breathes with the bar
-  vec2 d = cc*(.003+.014*BEAT+.006*B+.012*DROP);
+  vec2 d = cc*(.003+.014*BEAT+.006*B+.012*DROP)*SPLIT;                   // colours part toward the edges; fine-grained scenes ask for less
   vec3 c = vec3(textureLod(P,uv+d,0.).r, textureLod(P,uv,0.).g, textureLod(P,uv-d,0.).b);
   c = max(c + (c - textureLod(P,uv,3.).rgb)*.3, 0.);                     // clarity: lift detail over its surroundings
   vec3 bl = textureLod(P,uv,2.5).rgb*.5 + textureLod(P,uv,4.).rgb*.35 + textureLod(P,uv,5.5).rgb*.15;
@@ -136,7 +140,7 @@ void main(){
   float ex = clamp(.9/(avg+.3), .3, 2.2);
   c = 1.-exp(-c*ex);
   l = dot(c,vec3(.299,.587,.114));
-  c = max(mix(vec3(l),c,1.45*LS),0.);
+  c = clamp(mix(vec3(l),c,1.45*LS),0.,1.);                               // (past 1 the curve below turns back down, and the brightest spots would go black)
   c = c*c*(3.-2.*c);
   c += (hash(gl_FragCoord.xy+fract(T))-.5)*.03;                          // grain
   c *= mix(.35,1.,smoothstep(1.1,.3,length(uv-.5)));
@@ -166,46 +170,29 @@ void main(){
   o = vec4(c,cover);
 }`;
 
-// Overlay passes: additive points drawn into the feedback buffer after a scene.
-// No vertex buffers; every vertex is derived from its id.
-const POINT_PRELUDE = `#version 300 es
+// ---------- Simulations (sim.js) ----------
+// A field scene writes `vec4 cell(vec2 uv)`, the next state of one cell from S, and `vec4 born(vec2 uv)`, its first.
+// TURN counts the passes within one step (field.iters of them), for rules that take several kinds of pass.
+const SIM = 'uniform float SEED, FRAME; uniform int TURN;\n';
+export const fieldSource = f => COMMON + SIM + f.glsl + `
+void main(){ vec2 uv = gl_FragCoord.xy/SR; o = SEED>.5 ? born(uv) : cell(uv); if(any(isnan(o))||any(isinf(o))) o = born(uv); }`;
+// A grain scene writes `vec4 move(vec4 g, vec2 id)`, where one grain goes next, and `vec4 born(vec2 id)`.
+export const grainSource = g => COMMON + SIM + `
+vec2 rnd(vec2 id, float k){ vec3 p = fract(vec3(id.xyx)*vec3(.1031,.1030,.0973)+fract((FRAME+k*37.)*.6180339)); p += dot(p,p.yzx+33.33); return fract((p.xx+p.yz)*p.zy); }
+` + g.glsl + `
+void main(){ ivec2 i = ivec2(gl_FragCoord.xy); vec4 g = texelFetch(GR,i,0); o = SEED>.5 ? born(vec2(i)) : move(g,vec2(i));
+  if(any(isnan(o))||any(isinf(o))) o = born(vec2(i)); }`;
+// And how a grain is drawn: `void put(vec4 g, float h, out vec2 p, out float size, out vec3 c)`, p in scene coordinates.
+export const pointSource = body => `#version 300 es
 precision highp float;
 ${UNIFORMS}
-uniform sampler2D F, W, CH;
+uniform sampler2D F, W, CH, SG, S, GR; uniform float FRAME;
 out vec3 vc;
-`;
-export const OVERLAYS = {
-  // Swarm: points on a Clifford attractor whose parameters breathe with the music and lean with the melody.
-  swarm: { count: 60000, mobile: 24000, vs: POINT_PRELUDE + `
-void main(){
-  float id = float(gl_VertexID);
-  vec2 p = vec2(hash1(id*1.37+.1), hash1(id*7.91+.7))*4.-2.;
-  float mel = (MEL-.5)*MELV;
-  float a = 1.6 + .45*sin(T*.11) + .35*M + .5*mel, b = 1.7 + .4*cos(T*.07 + BAR*TAU*.25) - .4*mel, c = .7 + .35*sin(T*.13) + .25*B, d = 1.25 + .4*cos(T*.09);
-  for(int i=0;i<22;i++) p = vec2(sin(a*p.y) + c*cos(a*p.x), sin(b*p.x) + d*cos(b*p.y));
-  float ca = cos(T*.05), sa = sin(T*.05); p = mat2(ca,-sa,sa,ca)*p;
-  p *= .42 + .06*B + .05*KICK;
-  gl_Position = vec4(p*vec2(R.y/R.x,1.), 0., 1.);
-  gl_PointSize = (1.3 + 2.5*KICK + 1.5*DROP + 1.2*NOTE)*R.y/900.;
-  float h = hash1(id*3.3);
-  // each particle listens to one note of the scale
-  float n = texture(CH, vec2(h,.5)).r;
-  vc = pal(h*.25 + C + T*.02 + length(p)*.5) * (.5 + n*1.6 + texture(F, vec2(h,.5)).r) * (.6+.4*EN) * .075;
-}` },
-  // Beam: the waveform against a delayed copy of itself, as an oscilloscope would draw it:
-  // one continuous line, drawn three times a pixel apart so it has some body.
-  beam: { count: 2048, mobile: 1024, lines: 3, vs: POINT_PRELUDE + `
-uniform vec2 OFF;
-void main(){
-  float u = float(gl_VertexID)/2048.*(.76-.1*M);          // stop before the delayed copy wraps
-  float x = texture(W, vec2(u,.5)).r*2.-1., y = texture(W, vec2(u+.23+.1*M,.5)).r*2.-1.;
-  vec2 p = vec2(x,y)*.84*(1.+.2*KICK);
-  gl_Position = vec4(p*vec2(R.y/R.x,1.) + OFF*2./R, 0., 1.);
-  gl_PointSize = 1.;
-  vc = mix(vec3(.4,1.,.55), pal(u*.5+C+MELH*.3), .35)*(.5+.6*M+.5*NOTE)*.5;
-}` },
-};
+float spec(float x){ return textureLod(F,vec2(clamp(x,0.,1.),.5),0.).r; }
+` + body + `
+void main(){ int side = textureSize(GR,0).x; vec4 g = texelFetch(GR, ivec2(gl_VertexID%side, gl_VertexID/side), 0);
+  vec2 p; float size; vec3 c; put(g, hash1(float(gl_VertexID)*.137+.5), p, size, c);
+  gl_Position = vec4(p*2.*vec2(R.y/R.x,1.), 0., 1.); gl_PointSize = max(size,1.); vc = c*min(size,1.); }`;
 export const POINTS_FS = `#version 300 es
 precision highp float; in vec3 vc; out vec4 o;
-uniform float LINE;
-void main(){ vec2 d = gl_PointCoord-.5; o = vec4(vc*mix(smoothstep(.5,.1,length(d)), 1., LINE), 1.); }`;
+void main(){ vec2 d = gl_PointCoord-.5; o = vec4(vc*smoothstep(.55,.15,length(d)), 1.); }`;

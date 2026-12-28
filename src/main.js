@@ -1,7 +1,7 @@
 import { SCENES } from './shaders.js';
 import { Renderer } from './renderer.js';
 import { AudioEngine } from './audio.js';
-import { ECG } from './ecg.js';
+import { Figures } from './figures.js';
 import { SongID } from './songid.js';
 import { paletteFromImage, loadArt, DEFAULT_PALETTE, PALETTES, clonePalette } from './palette.js';
 import { readSong, readLine, moodOf, familyPalette } from './wordcolor.js';
@@ -24,6 +24,9 @@ const store = {
   set: (k, v) => { try { localStorage.setItem('phosphene.' + k, JSON.stringify(v)); } catch {} },
 };
 
+// (sixty at most everywhere: on a 120 Hz screen the trails would otherwise die twice as fast as on the desktop)
+let fpsCap = wallpaper ? 60 : store.get('fps', 60);
+
 // ---------- Core ----------
 let renderer;
 try {
@@ -34,7 +37,7 @@ try {
   throw e;
 }
 const audio = new AudioEngine($('audio'));
-const ecg = new ECG();
+const figures = new Figures();                              // the Chladni figure of the moment
 addEventListener('resize', () => renderer.resize());
 // The lyrics layer: the words of the named song over the picture, the same in every scene. Off on the
 // website until asked for (?lyrics=1 or the switch in Settings); the wallpaper's menu decides for the desktop.
@@ -54,6 +57,7 @@ const u = {
   MEL: 0.5, NOTE: 0, MELV: 0, MELH: 0, TONE: 0, SP: 0, ARM: 0,
   GOO: 0.5, IRID: 0.4, ARTC: 0, BGA: 0, PA: [0.5, 0.5, 0.5], PB: [0.5, 0.5, 0.5], PF: [1, 1, 1], PD: [0, 0.33, 0.67],
   LG: 1, LS: 1, LE: 0, LW: 0, LR: 1, MODP: 0, MODA: 0,
+  FIG: [1, 2, 1, 2], FIGX: 1, FIGN: 0,
   hist: new Float32Array(8), scene: 0,
 };
 // The palette offset the scenes see is this base plus a lean from the melody.
@@ -120,6 +124,30 @@ function setPreset(i, announce) {
   if (announce) toast('Palette ' + PALETTES[presetIx].name, palette.album ? 'after this album' : '');
 }
 
+// Which palette, one set of rules for the website's Settings and the Mac app's menu. Zero and up: that palette stays
+// until another is picked. -1: the scenes and the album choose. -2: a new one every so often on its own clock.
+// byHand: picked just now, so it beats the words for the rest of this song.
+let paletteMode = -1;
+function setPaletteMode(i, byHand) {
+  paletteMode = i; rotating = i === -2; pinned = i >= 0 || rotating;
+  if (i >= 0) { setPreset(i, false); if (byHand) shownFor = song ? song.key : null; }
+  else if (rotating) paletteT = performance.now() / 1000;
+  else if (palette.album) palette.to = palette.album;
+  if (!wallpaper) { store.set('palettemode', i); syncPalette(); }
+}
+// Show this palette now without changing the mode.
+function showPreset(i, byHand) {
+  presetIx = (i + PALETTES.length) % PALETTES.length; palette.to = PALETTES[presetIx];
+  if (byHand) shownFor = song ? song.key : null;
+  paletteT = performance.now() / 1000;
+  if (wallpaper) post({ type: 'palette', index: presetIx });
+}
+function stepPalette(dir) {                                 // a pinned palette moves the pin; otherwise only show another
+  const i = (presetIx + dir + PALETTES.length) % PALETTES.length;
+  if (paletteMode >= 0) setPaletteMode(i, true); else showPreset(i, true);
+  toast('Palette ' + PALETTES[i].name);
+}
+
 // ---------- Looks ----------
 // A look is how the picture behaves. Music is the visualizer as it always was. The calm looks are made for
 // functional music (music to work, rest or sleep to): the drums stop reaching the picture, everything slows,
@@ -139,7 +167,7 @@ const LOOK_NAMES = { auto: 'Auto', music: 'Music', focus: 'Focus', relax: 'Relax
 const sceneSet = names => names.map(n => SCENES.findIndex(s => s.name === n)).filter(i => i >= 0);
 const LOOK_SCENES = {
   focus: sceneSet(['Stillwater', 'Aurora', 'Oil Slick', 'Liquid Dream']),
-  relax: sceneSet(['Stillwater', 'Aurora', 'Oil Slick', 'Liquid Dream', 'Goop', 'Chladni']),
+  relax: sceneSet(['Stillwater', 'Aurora', 'Ink', 'Oil Slick', 'Liquid Dream', 'Goop', 'Chladni', 'Cymatics']),
   meditate: sceneSet(['Stillwater', 'Aurora']), sleep: sceneSet(['Stillwater', 'Aurora']),
 };
 // 'auto' turns to Focus by itself when the music carries a steady mid-band modulation (the signature
@@ -149,7 +177,7 @@ let lookNow = 'music', lookSince = 0, hinted = false, autoCalm = false, plainFor
 const lk = { ...LOOKS.music };                              // the values in force, easing toward the look's
 let sceneBefore = null;
 let dip = 1, fadeTo = null;                                 // a calm look changes scene by dimming, switching, and coming back
-let pulseOn = store.get('pulse', true), modAmp = 0, readoutOn = params.get('readout') === '1', readoutT = 0, pulseSeen = false;
+let pulseOn = store.get('pulse', true), modAmp = 0, readoutOn = params.has('readout') ? params.get('readout') === '1' : !wallpaper && store.get('readout', false), readoutT = 0, pulseSeen = false;
 let sleepMinutes = 20, meter = null;
 const stillOnly = matchMedia('(prefers-reduced-motion: reduce)');
 function wantedLook(now, dt) {
@@ -220,7 +248,9 @@ function toast(title, sub = '', ms = 2200) {
 // it says it is searching until it has an answer, and says so if there is none.
 const NP_FOR = 6, ASK_FOR = 25;
 let npShownAt = -1e9, npKey = '', askedAt = -1e9;
+let cardOn = wallpaper ? false : store.get('card', true);     // the song card: the website shows it, the desktop when asked
 if (params.get('np') === '1') body.classList.add('np-on');
+if (!wallpaper) body.classList.toggle('no-card', !cardOn);
 const np = $('np');
 function npRender(now) {
   const st = songId.state, working = st === 'listening' || st === 'identifying' || st === 'suspect';
@@ -254,14 +284,18 @@ SCENES.forEach((s, i) => {
   const d = document.createElement('button');
   d.title = num(i) + ' ' + s.name; d.onclick = () => setScene(i);
   dots.appendChild(d);
+  const b = document.createElement('button');               // the scene list, opened from the name in the dock
+  b.innerHTML = `<i>${num(i)}</i><span>${s.name}</span>`; b.title = s.blurb; b.onclick = () => { setScene(i); };
+  $('sceneList').appendChild(b);
 });
+function toggleScenes(on) { $('scenes').classList.toggle('open', on); if ($('scenes').classList.contains('open')) closeSettings(); }
 function setScene(i, { quiet = false } = {}) {
   u.scene = (i + SCENES.length) % SCENES.length;
+  while (!renderer.can(u.scene)) u.scene = (u.scene + 1) % SCENES.length;    // a simulation this device cannot run
   beatsInScene = 0; sceneStart = last; pendingSwitch = false;
   $('sceneName').textContent = SCENES[u.scene].name;
   $('sceneNum').textContent = num(u.scene);
-  [...dots.children].forEach((d, j) => d.classList.toggle('on', j === u.scene));
-  body.classList.toggle('scene-monitor', !!SCENES[u.scene].monitor);
+  for (const list of [dots, $('sceneList')]) [...list.children].forEach((d, j) => d.classList.toggle('on', j === u.scene));
   renderer.prewarm((u.scene + 1) % SCENES.length);
   if (!quiet) toast(num(u.scene) + '   ' + SCENES[u.scene].name, SCENES[u.scene].blurb);
   if (wallpaper) post({ type: 'scene', index: u.scene });
@@ -286,11 +320,7 @@ function shiftColors() { base.C += 0.17; if (cTarget !== null) cTarget += 0.17; 
 let pendingSwitch = false;
 const F = () => audio.features.f;
 audio.onBeat = now => {
-  ecg.beat(now, audio.level.b);
   if (np.classList.contains('show') && songId.state === 'known') { np.classList.remove('beat'); void np.offsetWidth; np.classList.add('beat'); }
-  if (SCENES[u.scene].monitor) {
-    $('heart').classList.remove('beat'); void $('heart').offsetWidth; $('heart').classList.add('beat');
-  }
   beatsInScene++;
   if (!follower && lookNow === 'music' && Math.random() < 0.1) { base.C += 0.15 + Math.random() * 0.3; if (cTarget !== null) cTarget = base.C; }
   if (auto && lookNow === 'music' && (beatsInScene >= 48 || now - sceneStart > 45)) {
@@ -301,6 +331,7 @@ audio.features.onBeat = (n, downbeat, now) => {
   if (pendingSwitch && downbeat) nextLook();
   else if (auto && lookNow === 'music' && downbeat && now - sceneStart > 70) nextLook();
 };
+figures.onChange = () => { lookT = 0; };                    // the other displays change with it, not a moment later
 audio.features.onDrop = now => {
   if (lookNow !== 'music') return;                           // a calm look does not jump at a drop
   if (auto && now - sceneStart > 12) nextLook();
@@ -430,7 +461,7 @@ if (songId.debug) window.phosphene = {                               // ?debug e
   audio, songId, renderer, u, base, palette, setScene: i => setScene(i, { quiet: true }), scenes: SCENES, lyricSync, lyricLayer, words,
   // GPU milliseconds per frame for every scene (or one), at the current resolution
   bench: (only) => { const q = renderer.quality; renderer.setQuality('high'); const out = {};
-    SCENES.forEach((s, i) => { if (only === undefined || only === i) out[num(i) + ' ' + s.name] = +renderer.bench(i, audio, u, ecg).toFixed(2); });
+    SCENES.forEach((s, i) => { if (only === undefined || only === i) out[num(i) + ' ' + s.name] = +renderer.bench(i, audio, u).toFixed(2); });
     renderer.setQuality(q); return out; },
 };
 function hueOf([r, g, b]) {
@@ -466,6 +497,7 @@ function syncLyricSwitch() {
 // The song library: the songs this device has heard, known by their sound (src/library.js).
 function showLibrary(lib) {
   const n = lib.songs, row = $('libRow');
+  if (wallpaper) post({ type: 'library', songs: n });
   if (!row) return;
   $('libNote').textContent = n ? `${n} song${n === 1 ? '' : 's'} known by ear: named at once, no lookup` + (lib.persist ? '' : ' (this visit only)')
     : 'songs you play are learned by ear, on this device';
@@ -516,7 +548,22 @@ document.querySelectorAll('#quality button').forEach(b => b.onclick = () => {
 
 const settings = $('settings');
 function closeSettings() { settings.classList.remove('open'); }
-$('settingsBtn').onclick = e => { e.stopPropagation(); settings.classList.toggle('open'); };
+$('sceneBtn').onclick = e => { e.stopPropagation(); toggleScenes(); };
+$('scenesClose').onclick = () => toggleScenes(false);
+// The same choices as the Mac app's menu
+const flick = (id, on, set) => { const el = $(id); const show = v => { el.classList.toggle('on', v); el.setAttribute('aria-checked', v); }; show(on); el.onclick = () => { on = !on; show(on); set(on); }; };
+flick('cardSwitch', cardOn, v => { cardOn = v; store.set('card', v); body.classList.toggle('no-card', !v); });
+flick('randomSwitch', store.get('randomstart', false), v => store.set('randomstart', v));
+flick('pulseSwitch', pulseOn, v => { pulseOn = v; store.set('pulse', v); });
+flick('readoutSwitch', readoutOn, v => { readoutOn = v; store.set('readout', v); });
+document.querySelectorAll('#fps button').forEach(b => { b.classList.toggle('on', +b.dataset.fps === fpsCap);
+  b.onclick = () => { fpsCap = +b.dataset.fps; frameGap = 1 / fpsCap; store.set('fps', fpsCap); document.querySelectorAll('#fps button').forEach(x => x.classList.toggle('on', x === b)); }; });
+const swatch = p => { const at = t => 'rgb(' + p.a.map((a, i) => Math.round(255 * Math.max(0, Math.min(1, a + p.b[i] * Math.cos(6.2832 * (p.f[i] * t + p.d[i])))))) + ')'; return `linear-gradient(90deg, ${[0, .2, .4, .6, .8, 1].map(at).join(', ')})`; };
+PALETTES.forEach((p, i) => { const b = document.createElement('button'); b.dataset.p = i; b.title = p.name; b.setAttribute('aria-label', p.name + ' palette'); b.style.background = swatch(p); $('swatches').appendChild(b); });
+document.querySelectorAll('#paletteMode button, #swatches button').forEach(b => { b.onclick = () => setPaletteMode(+b.dataset.p, true); });
+function syncPalette() { document.querySelectorAll('#paletteMode button, #swatches button').forEach(b => b.classList.toggle('on', +b.dataset.p === paletteMode)); }
+if (!wallpaper && !params.has('palette')) { const m = store.get('palettemode', -1); setPaletteMode(m >= -2 && m < PALETTES.length ? m : -1); } else syncPalette();
+$('settingsBtn').onclick = e => { e.stopPropagation(); settings.classList.toggle('open'); toggleScenes(false); };
 $('settingsClose').onclick = closeSettings;
 $('showKeys').onclick = () => { closeSettings(); $('keys').classList.add('open'); };
 $('keysClose').onclick = () => $('keys').classList.remove('open');
@@ -539,7 +586,7 @@ dock.addEventListener('pointerenter', () => { overDock = true; });
 dock.addEventListener('pointerleave', () => { overDock = false; poke(); });
 function showUI() { body.classList.remove('idle'); if (!hiddenByUser) dock.classList.remove('hidden'); }
 function hideUI() {
-  if (overDock || settings.classList.contains('open') || body.classList.contains('welcome')) return;
+  if (overDock || settings.classList.contains('open') || $('scenes').classList.contains('open') || body.classList.contains('welcome')) return;
   dock.classList.add('hidden'); body.classList.add('idle');
 }
 function poke() { showUI(); clearTimeout(idleTimer); idleTimer = setTimeout(hideUI, 3200); }
@@ -554,7 +601,7 @@ cv.addEventListener('pointerup', e => {
   const dx = e.clientX - down.x, dy = e.clientY - down.y; down = null;
   if (body.classList.contains('welcome')) return;
   if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) { setScene(u.scene + (dx < 0 ? 1 : -1)); return; }
-  if (settings.classList.contains('open')) { closeSettings(); return; }
+  if (settings.classList.contains('open') || $('scenes').classList.contains('open')) { closeSettings(); toggleScenes(false); return; }
   if (e.pointerType === 'mouse') return;
   const now = performance.now();
   if (now - lastTap < 300) { toggleFullscreen(); lastTap = 0; return; }
@@ -567,9 +614,10 @@ cv.addEventListener('dblclick', toggleFullscreen);
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key.toLowerCase();
-  if (k === 'escape') { closeSettings(); $('keys').classList.remove('open'); return; }
+  if (k === 'escape') { closeSettings(); toggleScenes(false); $('keys').classList.remove('open'); return; }
   if (body.classList.contains('welcome') && k !== '?') return;
-  const sk = '1234567890-='.indexOf(e.key), sk2 = '!@#$%^&*()_+'.indexOf(e.key);
+  const place = k !== '?' && /^(Digit\d|Minus|Equal)$/.test(e.code) ? ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'Minus', 'Equal'].indexOf(e.code.replace('Digit', '')) : -1;   // by where the key is, so every layout works
+  const sk = e.shiftKey ? -1 : place, sk2 = e.shiftKey ? place : -1;
   if (e.key.length === 1 && sk >= 0 && sk < SCENES.length) setScene(sk);
   else if (e.key.length === 1 && sk2 >= 0 && sk2 + 12 < SCENES.length) setScene(sk2 + 12);
   else if (k === ' ' || k === 'arrowright') { e.preventDefault(); setScene(u.scene + 1); }
@@ -578,7 +626,8 @@ addEventListener('keydown', e => {
   else if (k === ']') { setSymmetry(u.K + 2); toast('Symmetry ' + u.K); }
   else if (k === '[') { setSymmetry(u.K - 2); toast('Symmetry ' + u.K); }
   else if (k === 'c') shiftColors();
-  else if (k === 'p') setPreset(presetIx + 1, true);
+  else if (k === 'p') stepPalette(1);
+  else if (k === 's') toggleScenes();
   else if (k === 'g') { gooSetting = gooSetting > 0.66 ? 0 : gooSetting > 0.33 ? 1 : 0.5; $('goo').value = gooSetting; store.set('goo', gooSetting); toast('Goo ' + ['off', 'medium', 'max'][gooSetting * 2 | 0]); }
   else if (k === 'i') identifyNow();
   else if (k === 'l') setLyrics(!lyricsOn, true);
@@ -596,11 +645,10 @@ addEventListener('keydown', e => {
 
 // ---------- Frame loop ----------
 const bars = [...document.querySelectorAll('.eq i')];
-let monT = 0;
 // The loop. It can be paused (the wallpaper sleeps while nothing plays) and capped
 // to a frame rate; the scenes' clock can run slow (the wallpaper idles when asked
 // to stay on through silence).
-let paused = false, loopOn = false, frameGap = 0, lastDraw = 0, fpsCap = 60, fpsNow = 60;
+let paused = false, loopOn = false, frameGap = 1 / fpsCap, lastDraw = 0, fpsNow = 60;
 let vt = performance.now() / 1000, calm = 1;
 let veil = wallpaper ? 1 : 0, veilTo = veil, veilDur = 3.5, hasBackdrop = false;   // how much of the desktop wallpaper shows
 function tick() {
@@ -688,9 +736,10 @@ function frame(now) {
   u.SP = (u.SP + dt * rate * 3.49 * (1 - 2.4 * f.drop)) % 6283.1853;       // 33 1/3 rpm; a drop spins the record back
   if (lookNow !== 'music') { if (auto && !follower && fadeTo === null && lk.hold > 30 && now - sceneStart > lk.hold) nextCalmScene(); }
   else if (auto && now - sceneStart > (calm < 0.5 ? 600 : 90)) setScene(u.scene + 1);   // keep moving through quiet passages
-  renderer.adapt(dt, now);
-  ecg.update(now, dt, L.m);
-  renderer.render(audio, u, ecg);
+  renderer.adapt(dt, now, frameGap);
+  if (follower && lead) figures.follow(lead.fig); else figures.update(f, m, dt * lk.pace * (wallpaper ? 0.12 + 0.88 * calm : 1));
+  figures.uniforms(u);
+  renderer.render(audio, u);
   meterRead(now);
   if (lookNow === 'music') songId.update(now);                // a calm look names nothing and looks nothing up
   npRender(now);
@@ -737,18 +786,10 @@ function frame(now) {
   if (wallpaper && !follower && now - lookT > 0.2) {          // five times a second, tell the host how this screen looks
     lookT = now;
     const t = palette.to;
-    post({ type: 'look', look: { scene: u.scene, K: u.K, C: base.C, T: vt, BT: u.BT, to: { a: [...t.a], b: [...t.b], f: [...t.f], d: [...t.d] }, art: artUrl, artc, arm, ly: lyricNow,
+    post({ type: 'look', look: { scene: u.scene, K: u.K, C: base.C, T: vt, BT: u.BT, to: { a: [...t.a], b: [...t.b], f: [...t.f], d: [...t.d] }, art: artUrl, artc, arm, ly: lyricNow, fig: figures.state(),
       lk: lookNow, mod: pulsing ? { r: +ml.rateOut.toFixed(2), d: +ml.depthOut.toFixed(3), n: ml.narrowFor >= 3 } : null } });
   }
   u.ARM += (arm - u.ARM) * Math.min(1, dt * 2);
-  if (SCENES[u.scene].monitor && now - monT > 0.08) {       // the monitor's readouts, a dozen times a second
-    monT = now;
-    $('bpm').textContent = f.locked && f.bpm ? Math.round(f.bpm) : ecg.bpm && now - ecg.beatT < 3 ? ecg.bpm : '--';
-    $('monNote').textContent = m.conf > 0.3 && m.name ? m.name : '--';
-    $('monKey').textContent = 'KEY ' + (f.key >= 0 && f.keyConf > 0.2 ? f.keyName : '--');
-    $('monEn').textContent = f.quiet ? '--' : Math.round(f.energy * 100);
-    $('monBar').textContent = f.locked ? Math.floor(f.bar * 4) % 4 + 1 : '-';
-  }
   if (!dock.classList.contains('hidden')) {
     const v = [L.b, L.m, (L.m + L.h) / 2, L.h];
     bars.forEach((b, i) => { b.style.height = (18 + Math.min(1, v[i]) * 82) + '%'; });
@@ -764,7 +805,8 @@ if (wallpaper) {
     songid: v => { if (!!v !== songId.enabled) setSongId(!!v); },
     lyrics: v => setLyrics(!!v),
     words: v => setWords(!!v),
-    card: v => body.classList.toggle('np-on', !!v),
+    card: v => { cardOn = !!v; body.classList.toggle('np-on', cardOn); },
+    keycolors: v => { keyColors = !!v; if (!keyColors) cTarget = null; }, symmetry: v => setSymmetry(+v || 8),
     stayOn: v => { if (v) { veil = veilTo = 0; } },
     paletteEvery: v => { paletteEvery = Math.max(2, +v || 45); },
     look: v => { if (LOOKS[v] || v === 'auto') pickLook(String(v)); },
@@ -797,15 +839,12 @@ if (wallpaper) {
     // a caption that fades in at the bottom left of the desktop and out again (the scene's name after a skip)
     label(text) { caption(text); },
     setAuto: on => setAuto(!!on),
-    // a palette from the menu stays until another is picked; -1 hands the choice back to the scenes and the album
-    // -2 changes palette every so often on its own clock.
-    // byHand: picked in the menu just now, so it beats the words for the rest of this song
-    setPalette: (i, byHand) => {
-      rotating = i === -2; pinned = i >= 0 || rotating;
-      if (i >= 0) { setPreset(i, false); if (byHand) shownFor = song ? song.key : null; } else if (rotating) paletteT = performance.now() / 1000; else if (palette.album) palette.to = palette.album;
-    },
-    // show this palette now without changing the mode: the menu's stepper, and the random start
-    showPreset: (i, byHand) => { presetIx = (i + PALETTES.length) % PALETTES.length; palette.to = PALETTES[presetIx]; if (byHand) shownFor = song ? song.key : null; paletteT = performance.now() / 1000; post({ type: 'palette', index: presetIx }); },
+    setPalette: (i, byHand) => setPaletteMode(i, byHand),
+    showPreset: (i, byHand) => showPreset(i, byHand),          // the menu's stepper, and the random start
+    shift: () => shiftColors(),
+    // name this song now: the card shows for the answer even when it is switched off
+    identify() { body.classList.add('np-on'); identifyNow(); setTimeout(() => body.classList.toggle('np-on', cardOn), 30000); },
+    forgetLibrary: () => forgetLibrary(),
     // another display's engine leads: take its scene, symmetry, palette, hue, clock and album art
     follow(s) {
       if (!follower || !s) return;
@@ -871,17 +910,19 @@ if (wallpaper) {
     pixel() {
       if (paused) return null;
       const gl = renderer.gl, px = new Uint8Array(4);
-      renderer.render(audio, u, ecg); gl.readPixels(renderer.CW >> 1, renderer.CH >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      renderer.render(audio, u); gl.readPixels(renderer.CW >> 1, renderer.CH >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
       return [...px];
     },
     // one frame as a JPEG data URL (the host's self-test)
-    grab() { renderer.render(audio, u, ecg); return $('gl').toDataURL('image/jpeg', 0.85); },
+    grab() { renderer.render(audio, u); return $('gl').toDataURL('image/jpeg', 0.85); },
   };
 }
 
 // ---------- Boot ----------
-const qScene = parseInt(params.get('scene'), 10);
-setScene(qScene >= 1 && qScene <= SCENES.length ? qScene - 1 : 0, { quiet: true });
+// ?scene= takes a number or a name (names survive a new running order: ?scene=singing-sand)
+const plain = t => t.normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '');
+const qScene = params.get('scene') || '', qByName = SCENES.findIndex(s => plain(s.name) === plain(qScene)), qNum = parseInt(qScene, 10);
+setScene(qByName >= 0 ? qByName : qNum >= 1 && qNum <= SCENES.length ? qNum - 1 : !wallpaper && store.get('randomstart', false) ? Math.random() * SCENES.length | 0 : 0, { quiet: true });
 setAuto(auto);
 document.querySelectorAll('#look button').forEach(b => b.onclick = () => pickLook(b.dataset.look));
 syncLookButtons();

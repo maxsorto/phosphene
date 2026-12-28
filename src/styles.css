@@ -80,21 +80,6 @@ canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: blo
 .fine a { color: var(--label-2); text-decoration: none; margin-left: 6px; white-space: nowrap; }
 .fine a:hover { color: var(--label); }
 
-/* ---------- Monitor overlay (Vitals): four lanes, each with its label and readout ---------- */
-.monitor { position: fixed; inset: 0; display: none; grid-template-rows: repeat(4, 1fr); pointer-events: none; font-family: var(--mono); }
-body.scene-monitor .monitor { display: grid; }
-body.welcome .monitor { display: none; }
-.mon-lane { position: relative; color: var(--mc); text-shadow: 0 0 14px color-mix(in srgb, var(--mc) 50%, transparent); }
-.mon-g { --mc: #39ff6b; } .mon-c { --mc: #4de6ff; } .mon-y { --mc: #ffd940; } .mon-m { --mc: #ff6ec7; }
-.mon-lead { position: absolute; top: 12px; left: 18px; font-size: 10.5px; letter-spacing: .28em; opacity: .7; }
-.mon-val { position: absolute; inset: 0 0 0 84%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
-.mon-val small { font-size: 10.5px; letter-spacing: .28em; opacity: .75; display: flex; align-items: center; gap: 7px; }
-.mon-val b { font-weight: 300; font-size: clamp(26px, 4.4vw, 68px); line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.mon-val i { font-style: normal; font-size: 10.5px; letter-spacing: .28em; opacity: .7; }
-#heart { width: 14px; height: 14px; fill: currentColor; stroke: none; transform-origin: center; }
-#heart.beat { animation: heartbeat .35s ease-out; }
-@keyframes heartbeat { 0% { transform: scale(1.45); } 100% { transform: scale(1); } }
-@media (max-width: 720px) { .mon-lead { left: 10px; font-size: 9px; } .mon-val small, .mon-val i { font-size: 8.5px; letter-spacing: .18em; } }
 
 /* ---------- Lyrics ---------- */
 /* Plain type over the picture, inside whatever the menu bar and Dock leave (the host reports the insets).
@@ -135,7 +120,7 @@ body.wallpaper .ly-line { width: min(64%, 1100px); }
   transition: transform .8s var(--ease), opacity .6s;
 }
 .np.show { transform: none; opacity: 1; }
-body.welcome .np, body.clean:not(.np-on) .np { display: none; }
+body.welcome .np, body.no-card .np, body.clean:not(.np-on) .np { display: none; }
 /* On the desktop the card sits bottom right, clear of the Dock (the host reports the insets). */
 .wp-label {
   position: fixed; left: calc(var(--inset-l, 0px) + 28px); bottom: calc(var(--inset-b, 0px) + 26px); pointer-events: none; opacity: 0;
@@ -149,7 +134,8 @@ body.welcome .np, body.clean:not(.np-on) .np { display: none; }
   text-shadow: 0 1px 10px rgba(0, 0, 0, .65), 0 0 2px rgba(0, 0, 0, .5);
 }
 .wp-pulse.show { opacity: 1; }
-#look button { padding: 5px 8px; }
+#look { width: 100%; }
+#look button { flex: 1; padding: 5px 2px; }
 .wp-label.show { animation: wplabel 2.6s var(--ease) both; }
 @keyframes wplabel { 0% { opacity: 0; transform: translateY(6px); } 12%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
 body.wallpaper .np { top: auto; bottom: calc(var(--inset-b, 0px) + 22px); right: calc(var(--inset-r, 0px) + 22px); }
@@ -316,3 +302,23 @@ body.clean .dock, body.clean .toast, body.clean .sheet-welcome { display: none; 
   .tagline { margin: 6px 0 12px; }
   .sources { grid-template-columns: 1fr 1fr; }
 }
+
+/* ---------- Scene list and palettes ---------- */
+.scene-line { padding: 2px 8px; margin: -2px 0; border-radius: 8px; transition: background .2s; }
+.scene-line:hover { background: var(--fill); }
+.scenes { width: min(460px, calc(100vw - 24px)); }
+.scene-list { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding-bottom: 8px; }
+.scene-list button { display: flex; align-items: baseline; gap: 10px; padding: 8px 10px; border-radius: 10px; text-align: left; font-size: 14px; color: var(--label); transition: background .2s; }
+.scene-list button i { font: 400 11px/1 var(--mono); color: var(--label-2); }
+.scene-list button:hover { background: var(--fill); }
+.scene-list button.on { background: var(--ink); color: #0a0a0c; }
+.scene-list button.on i { color: inherit; opacity: .6; }
+.swatches { display: flex; gap: 8px; width: 100%; }
+.swatches button { flex: 1; height: 24px; border-radius: 8px; opacity: .8; transition: opacity .2s, box-shadow .2s; }
+.swatches button:hover { opacity: 1; }
+.swatches button.on { opacity: 1; box-shadow: 0 0 0 2px #000, 0 0 0 4px var(--ink); }
+
+/* Settings is taller than a laptop's window: it scrolls inside itself, with its title staying put */
+.settings { max-height: calc(100dvh - 150px - var(--safe-b, 0px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--label-3) transparent; }
+.settings header { position: relative; z-index: 1; }
+@media (max-width: 720px) { .settings { max-height: calc(100dvh - 175px - var(--safe-b, 0px)); } }

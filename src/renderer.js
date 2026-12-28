@@ -1,16 +1,17 @@
 // WebGL2 renderer: one program per scene (compiled on first use and pre-warmed
 // for the next scene), a ping-pong pair of mip-mapped feedback buffers, and the
-// textures the scenes read: log spectrum, chroma, waveform, the history ring,
-// the heartbeat ring and album art. Overlay passes draw additive points for
-// scenes that ask for them. The canvas stays at display resolution; the
+// textures the scenes read: log spectrum, chroma, waveform, the history ring
+// and album art. Scenes with a simulation (sim.js) have it stepped first, and
+// its grains drawn on top. The canvas stays at display resolution; the
 // feedback buffers scale per scene and adapt to keep the frame rate smooth.
-import { VS, DISPLAY_FS, OVERLAYS, POINTS_FS, SCENES, sceneSource } from './shaders.js';
+import { VS, DISPLAY_FS, SCENES, sceneSource } from './shaders.js';
+import { Sim } from './sim.js';
 import { LS } from './tones.js';
 
 const F1 = ['T', 'B', 'M', 'H', 'BEAT', 'K', 'Z', 'C', 'TR', 'KICK', 'SNARE', 'HAT', 'PH', 'BAR', 'BT', 'BPM', 'EN', 'DROP', 'BP',
-  'GOO', 'IRID', 'ARTC', 'MEL', 'NOTE', 'MELV', 'MELH', 'TONE', 'SP', 'ARM', 'LG', 'LS', 'LE', 'LW', 'LR', 'MODP', 'MODA'];
+  'GOO', 'IRID', 'ARTC', 'MEL', 'NOTE', 'MELV', 'MELH', 'TONE', 'SP', 'ARM', 'LG', 'LS', 'LE', 'LW', 'LR', 'MODP', 'MODA', 'FIGX', 'FIGN'];
 const F3 = ['PA', 'PB', 'PF', 'PD'];
-const SAMPLERS = ['P', 'F', 'ECG', 'W', 'SG', 'ART', 'CH', 'BG'];
+const SAMPLERS = ['P', 'F', 'W', 'SG', 'ART', 'CH', 'BG', 'S', 'GR'];
 const SG_ROWS = 256, SG_W = 256, SG_INTERVAL = 1 / 30, HIST_AT = 224;
 
 export class Renderer {
@@ -28,8 +29,9 @@ export class Renderer {
     this.sceneScale = 1;               // heavy scenes render their buffer a little smaller
     this.frameTimes = [];
     this.lastAdapt = 0;
+    this.held = 0; this.downs = 0; this.before = 0;     // see adapt()
     this.programs = new Map();
-    this.overlays = {};
+    this.sims = new Map(); this.simOn = -1;
 
     this.display = this.program(VS, DISPLAY_FS);
 
@@ -45,11 +47,11 @@ export class Renderer {
     this.chromaTex = this.tex(gl.R8, 12, 1, gl.RED, gl.UNSIGNED_BYTE, false, true);
     this.waveTex = this.tex(gl.R8, 1024, 1, gl.RED, gl.UNSIGNED_BYTE);
     this.sgTex = this.tex(gl.R8, SG_W, SG_ROWS, gl.RED, gl.UNSIGNED_BYTE, true);
-    this.ecgTex = this.tex(gl.R16F, 256, 64, gl.RED, gl.FLOAT);
     this.artTex = this.tex(gl.RGBA8, 4, 4, gl.RGBA, gl.UNSIGNED_BYTE);
     this.bgTex = this.tex(gl.RGBA8, 4, 4, gl.RGBA, gl.UNSIGNED_BYTE); this.bgAspect = 0;
     this.sgRow = new Uint8Array(SG_W);
-    this.hasArt = 0; this.ecgHead = 0; this.sgHead = 0; this.sgLast = 0;
+    this.none = this.tex(gl.RGBA8, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE);
+    this.hasArt = 0; this.sgHead = 0; this.sgLast = 0;
 
     this.bufs = [];
     this.resize();
@@ -91,15 +93,17 @@ export class Renderer {
     }
     return this.programs.get(i);
   }
-  prewarm(i) { if (!this.programs.has(i)) setTimeout(() => this.programFor(i), 50); }
+  prewarm(i) { if (!this.programs.has(i)) setTimeout(() => { this.programFor(i); this.simFor(i); }, 50); }
 
-  overlayFor(name) {
-    if (!(name in this.overlays)) {
-      const o = OVERLAYS[name];
-      try { this.overlays[name] = { ...this.program(o.vs, POINTS_FS), count: this.mobile ? o.mobile : o.count, lines: o.lines || 0 }; }
-      catch (e) { console.error('Overlay ' + name + ' failed to compile:', e.message); this.overlays[name] = null; this.lastError = name + ': ' + e.message; }
+  // A scene's simulation, built on first use. Its programs stay; its textures are let go when the scene ends.
+  can(i) { return this.floatOK || !SCENES[i].sim; }
+  simFor(i) {
+    if (!SCENES[i].sim || !this.floatOK) return null;
+    if (!this.sims.has(i)) {
+      try { this.sims.set(i, new Sim(this, SCENES[i].sim)); }
+      catch (e) { console.error('Simulation of ' + SCENES[i].name + ' failed to compile:', e.message); this.sims.set(i, null); this.lastError = SCENES[i].name + ' (sim): ' + e.message; }
     }
-    return this.overlays[name];
+    return this.sims.get(i);
   }
 
   texParams(repeatY = false, repeatX = false, mips = false) {
@@ -152,17 +156,29 @@ export class Renderer {
     }
   }
 
-  // Step resolution down when frames run long, back up when there is headroom.
-  adapt(dt, now) {
+  // Step resolution down when frames run long, back up when there is headroom. `gap` is the frame time
+  // being aimed for: a picture held to 30 frames a second on purpose is not a slow one.
+  adapt(dt, now, gap = 1 / 60) {
     if (this.quality !== 'auto') return;
     this.frameTimes.push(dt);
     if (this.frameTimes.length < 90) return;
     const avg = this.frameTimes.reduce((a, b) => a + b) / this.frameTimes.length;
     this.frameTimes.length = 0;
-    if (now - this.lastAdapt < 3) return;
+    if (now - this.lastAdapt < 2) return;
+    // The system may hold the page to a pace of its own (Low Power Mode draws 30 a second), and no amount of
+    // blurring speeds that up. If two steps down, half the pixels, bought nothing, that is what is going on:
+    // take the pace as given and go back to a sharp picture.
+    if (this.held && avg < this.held * 0.8) this.held = 0;
+    const pace = Math.max(gap, this.held);
     let next = this.autoScale;
-    if (avg > 1 / 45) next = Math.max(0.4, this.autoScale - 0.15);
-    else if (avg < 1 / 58 && this.autoScale < 1) next = Math.min(1, this.autoScale + 0.1);
+    if (avg > pace * 1.33) {
+      if (this.downs === 0) this.before = avg;
+      if (this.downs >= 2 && avg > this.before * 0.93) { this.held = avg; this.downs = 0; next = 1; }
+      else { this.downs++; next = Math.max(0.4, this.autoScale - 0.15); }
+    } else {
+      this.downs = 0;
+      if (avg < pace * 1.035 && this.autoScale < 1) next = Math.min(1, this.autoScale + 0.1);
+    }
     if (next !== this.autoScale) { this.autoScale = next; this.lastAdapt = now; this.resize(); }
   }
 
@@ -200,18 +216,21 @@ export class Renderer {
     if (u.BGA) gl.uniform1f(u.BGA, s.BGA || 0);
     if (u.BGM) gl.uniform1f(u.BGM, this.bgAspect ? 1 : 0);
     if (u.BGS) { const a = w / h, b = this.bgAspect || a; gl.uniform2f(u.BGS, b > a ? a / b : 1, b > a ? 1 : b / a); }   // fill the screen, cropping the overflow
-    if (u.HEAD) gl.uniform1f(u.HEAD, this.ecgHead);
+    if (u.FIG) gl.uniform4fv(u.FIG, s.FIG);
+    if (u.SPLIT) gl.uniform1f(u.SPLIT, SCENES[s.scene].split ?? 1);
+    if (u.STEPS) gl.uniform1f(u.STEPS, this.sim ? this.sim.did : 1);
+    if (u.SR) gl.uniform2f(u.SR, ...(this.sim ? this.sim.size : [1, 1]));
     if (u.SGH) gl.uniform1f(u.SGH, this.sgHead);
     if (u.SGF) gl.uniform1f(u.SGF, Math.min(1, Math.max(0, (s.T - this.sgLast) / SG_INTERVAL)));
   }
 
-  bindAll(src) {
-    const gl = this.gl, T = [src, this.specTex, this.ecgTex, this.waveTex, this.sgTex, this.artTex, this.chromaTex, this.bgTex];
+  bindAll(src, sim = this.sim) {
+    const gl = this.gl, T = [src, this.specTex, this.waveTex, this.sgTex, this.artTex, this.chromaTex, this.bgTex, sim && sim.fieldTex || this.none, sim && sim.grainTex || this.none];
     T.forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
     gl.activeTexture(gl.TEXTURE0);
   }
 
-  render(audio, state, ecg) {
+  render(audio, state) {
     const gl = this.gl, scene = SCENES[state.scene];
     this.setSceneScale(scene.res || 1);
     const [src, dst] = this.bufs;
@@ -233,11 +252,9 @@ export class Renderer {
       gl.bindTexture(gl.TEXTURE_2D, this.sgTex);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, this.sgHead, SG_W, 1, gl.RED, gl.UNSIGNED_BYTE, row);
     }
-    if (scene.ecg) {
-      gl.bindTexture(gl.TEXTURE_2D, this.ecgTex);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 64, gl.RED, gl.FLOAT, ecg.trace);
-      this.ecgHead = ecg.head;
-    }
+    if (this.simOn !== state.scene) { const old = this.sims.get(this.simOn); if (old) old.release(); this.simOn = state.scene; }
+    this.sim = this.simFor(state.scene);
+    if (this.sim) this.sim.advance(state);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, dst.f); gl.viewport(0, 0, this.W, this.H);
     if (prog) {
@@ -247,19 +264,7 @@ export class Renderer {
     } else {
       gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     }
-    const ov = scene.overlay && this.overlayFor(scene.overlay);
-    if (ov) {
-      gl.useProgram(ov.p); this.uniforms(ov.u, state, this.W, this.H);
-      this.bindAll(src.t);
-      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-      gl.disableVertexAttribArray(0);
-      if (ov.lines) {                                      // a line strip, drawn a few times a pixel apart
-        gl.uniform1f(ov.u.LINE, 1);
-        for (let k = 0; k < ov.lines; k++) { gl.uniform2f(ov.u.OFF, [0, 0.7, -0.7][k], [0, 0.7, 0.7][k]); gl.drawArrays(gl.LINE_STRIP, 0, ov.count); }
-      } else { gl.uniform1f(ov.u.LINE, 0); gl.drawArrays(gl.POINTS, 0, ov.count); }
-      gl.enableVertexAttribArray(0);
-      gl.disable(gl.BLEND);
-    }
+    if (this.sim && this.sim.drawGrains) this.sim.points(this.sim.drawGrains, state);
 
     this.bindAll(dst.t);
     gl.generateMipmap(gl.TEXTURE_2D);                    // the display pass blooms and meters from the mips
@@ -281,14 +286,14 @@ export class Renderer {
   }
 
   // Milliseconds of GPU time per frame for one scene (debugging: ?debug then phosphene.bench()).
-  bench(i, audio, state, ecg, frames = 60) {
+  bench(i, audio, state, frames = 60) {
     const gl = this.gl, px = new Uint8Array(4), keep = state.scene, t = state.T;
     const sync = () => { gl.finish(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
     state.scene = i;
-    for (let k = 0; k < 12; k++) { state.T += 1 / 60; this.render(audio, state, ecg); }
+    for (let k = 0; k < 12; k++) { state.T += 1 / 60; this.render(audio, state); }
     sync();
     const t0 = performance.now();
-    for (let k = 0; k < frames; k++) { state.T += 1 / 60; this.render(audio, state, ecg); }
+    for (let k = 0; k < frames; k++) { state.T += 1 / 60; this.render(audio, state); }
     sync();
     const ms = (performance.now() - t0) / frames;
     state.scene = keep; state.T = t;
